@@ -41,7 +41,12 @@ async function shared(req: Request, env: Env, ctx: ExecutionContext, draw: () =>
       .join(""),
     key = new Request(`${origin}${pathname}?v=${env.VERSION.id}${asked}`),
     hit = await caches.default.match(key);
-  if (hit) return hit;
+  if (hit) {
+    /* 창고에서 꺼낸 화면은 Cloudflare 가 브라우저 보관 시간을 네 시간으로 늘려 놓는다. 새 에디션이 바로 보이게 1분으로 되돌린다 */
+    const res = new Response(hit.body, hit);
+    res.headers.set("cache-control", "public, max-age=60");
+    return res;
+  }
   const res = await draw();
   if (res.status === 200) ctx.waitUntil(caches.default.put(key, res.clone()));
   return res;
