@@ -19,6 +19,7 @@ import { API_DOCS, LINE, NAME, REPO, SHOW } from "./site.ts";
 import { weekStart, type Card, type Index } from "./store.ts";
 import { GROUPS, TOPICS } from "./topics.ts";
 import { about, edition, esc, evidence, link, out, ranking, throws } from "./view.ts";
+import { DAYS, newestWeek, schedule, themes, today, type Slot } from "./week.ts";
 
 const DAY = 86_400_000;
 const icon = (d: string) =>
@@ -66,7 +67,7 @@ function page(h: Head, body: string): string {
 </head>
 <body>
 <a class="skip" href="#main">본문으로</a>
-<header class="top"><a class="name" href="/">${GOURD}<span>${esc(NAME)}</span></a><nav aria-label="주 메뉴" data-weeks="${esc((h.weeks?.cards ?? []).map((c) => `${c.key}:${c.week}`).join(","))}"><a href="/#topics">종목</a><a href="/#series">내 연재<b data-new hidden></b></a></nav></header>
+<header class="top"><a class="name" href="/">${GOURD}<span>${esc(NAME)}</span></a><nav aria-label="주 메뉴" data-weeks="${esc(h.weeks ? [...h.weeks.cards.map((c) => `${c.key}:${c.week}`), `week:${newestWeek(h.weeks)}`].join(",") : "")}"><a href="/#topics">종목</a><a href="${link.week()}">편성표</a><a href="/#series">내 연재<b data-new hidden></b></a></nav></header>
 <main id="main">
 ${body}
 </main>
@@ -130,10 +131,7 @@ export function home(o: { index: Index; topic: Topic; origin: string; now: numbe
   const { index, topic, origin, now } = o,
     m = makeMatch(topic)!,
     cards = new Map(index.cards.map((c) => [c.key, c])),
-    newest = index.cards
-      .map((c) => c.week)
-      .sort()
-      .at(-1)!,
+    newest = newestWeek(index),
     mixed = index.cards.filter((c) => c.week !== newest).length;
   const most = index.cards.filter((c) => c.most),
     zero = index.cards.filter((c) => c.zero),
@@ -169,6 +167,15 @@ ${stage(m, `<a class="small wide" href="${link.topic(topic.key)}#pick">선수 �
 <ol class="lanes wide-only">${hot.map((c, i) => laneRow(c, i + 1)).join("")}</ol></div>
 </section>
 ${staleNote(newest, now)}
+<section class="board" aria-labelledby="board-h"><h2 id="board-h">매일 올린다면, 이번 주 일곱 편</h2>
+<ol class="days">${schedule(index)
+      .map(
+        (s, i) =>
+          `<li${s.date === today(now) ? ' class="now"' : ""}><b>${DAYS[i]}</b><a href="${s.slug ? link.solo(s.slug) : link.topic(s.key)}">${esc(slotName(s))}</a></li>`,
+      )
+      .join("")}</ol>
+<p><a class="go second" href="${link.week()}">일곱 편 한꺼번에 저장하러 가기</a></p>
+<p class="themes">채널 성격에 맞춘 편성표: ${themes.map((x) => `<a href="${link.week(x)}">${esc(x)}</a>`).join(" ")}</p></section>
 <section class="topics" id="topics" aria-labelledby="topics-h"><h2 id="topics-h">이번 주에 찍을 종목 ${index.cards.length}개</h2>
 <p class="when">${edition(newest)} · 매주 일요일에 새로 잽니다${mixed ? ` · ${mixed}개 종목은 새 기록을 받는 중` : ""}</p>
 ${GROUPS.map((g) => {
@@ -238,6 +245,86 @@ export function calendar(origin: string, now: number): string {
     "END:VCALENDAR",
     "",
   ].join("\r\n");
+}
+
+const slotName = (s: Slot) => (s.slug ? s.name : `${s.name} ${SHOW}`);
+/** 편성표 한 칸에 들어가는 것 */
+export type Row = { slot: Slot; match: Match; path: string };
+/** 편성표의 이름만 있는 칸에, 창고에서 꺼낸 기록으로 경기를 붙인다 */
+export const rowsOf = (slots: Slot[], topics: Map<string, Topic>): Row[] =>
+  slots.flatMap((slot) => {
+    const t = topics.get(slot.key),
+      match = t && makeMatch(t, undefined, slot.slug ?? undefined);
+    return match ? [{ slot, match, path: slot.slug ? link.solo(slot.slug) : link.topic(slot.key) }] : [];
+  });
+
+/** 편성표 화면: 월요일부터 일요일까지 하루 한 편. 고른 편을 한꺼번에 저장하고, 올릴 글을 날마다 복사한다 */
+export function weekPage(o: {
+  rows: Row[];
+  index: Index;
+  theme: string | null;
+  turn: number;
+  origin: string;
+  now: number;
+}): string {
+  const { rows, index, theme, turn, origin, now } = o,
+    week = newestWeek(index),
+    mixed = index.cards.filter((c) => c.week !== week).length,
+    date = today(now),
+    left = rows.filter((r) => r.slot.date >= date).length || rows.length,
+    from = rows[0]!.slot.date,
+    to = rows.at(-1)!.slot.date,
+    path = link.week(theme),
+    names = (l: Slot[]) => l.map((s) => s.slug ?? s.key).join(),
+    more = names(schedule(index, theme, turn + 1)) !== names(rows.map((r) => r.slot)),
+    /* 질문 하나짜리는 길이가 같고, 종목 전체는 질문 수에 따라 다르다 */
+    length = (f: (r: Row) => boolean) =>
+      [...new Set(rows.filter(f).map((r) => Math.round(r.match.time.total)))].sort((a, b) => a - b).join("~"),
+    ics = `${origin.replace(/^https?:/, "webcal:")}${path}.ics?h=19`;
+  return page(
+    {
+      title: `${theme ? `${theme} 채널의 ` : ""}이번 주 쇼츠 편성표 - 하루 한 편, 일곱 편 | ${NAME}`,
+      path,
+      image: "/og/week.jpg",
+      origin,
+      weeks: index,
+      desc: `${day(from)}부터 하루 한 편씩 올릴 ${theme ? `${theme} ` : ""}쇼츠 일곱 편. ${rows
+        .slice(0, 2)
+        .map((r) => `“${slotName(r.slot)}”`)
+        .join(", ")} 등을 한꺼번에 저장하고 제목과 설명도 복사하세요. ${day(week)} 에디션, 출처 GenRank.com.`,
+    },
+    `<section class="board sheet" data-week="${week}" data-theme="${esc(theme ?? "")}"><h1>${theme ? `${esc(theme)} 채널,` : "하루 한 편,"}<br>이번 주 편성표</h1>
+<p>평일은 질문 하나로 달리는 ${length((r) => !!r.slot.slug)}초, 주말은 종목 전체로 달리는 ${length((r) => !r.slot.slug)}초. 고른 편을 한꺼번에 저장해 두고 하루 하나씩 올리면 됩니다.</p>
+<nav class="themes" aria-label="채널 성격">${[null, ...themes].map((x) => `<a href="${link.week(x)}"${x === theme ? ' aria-current="page"' : ""}>${esc(x ?? "전체")}</a>`).join("")}</nav>
+<p class="when">${day(from)}부터 ${day(to).slice(6)}까지 · ${edition(week)}${mixed ? ` · 새 기록을 받는 중이라 ${mixed}개 종목은 지난 에디션` : ""}</p>${staleNote(week, now)}
+<ol class="plan">${rows
+      .map(({ slot: s, match: m, path }, i) => {
+        const w = postText(m, origin),
+          on = s.date >= date || left === rows.length;
+        return `<li data-slot="${esc(s.slug ?? s.key)}" data-key="${esc(s.key)}"${s.slug ? ` data-solo="${esc(s.slug)}"` : ""}${s.date === date ? ' class="now"' : ""}>
+<label><span class="day"><b>${DAYS[i]}</b> ${s.date === date ? "오늘" : `${Number(s.date.slice(5, 7))}.${Number(s.date.slice(8))}`}</span><canvas width="216" height="384" aria-hidden="true"></canvas><input type="checkbox" data-take${on ? " checked" : ""} aria-label="${DAYS[i]}요일 영상 저장하기"></label>
+<div><h2><a href="${path}">${esc(slotName(s))}</a></h2><p>${esc(s.fact)}.</p>
+<p class="meta">${out(s.slug ? link.question(s.slug) : link.category(s.key), `${s.slug ? "답변 원본" : "순위 원본"} · ${edition(m.topic.week).slice(6)}`)}<b data-saved hidden>저장함</b></p>
+<details><summary>올릴 때 붙일 글</summary>
+<label for="t${i}">제목</label><textarea id="t${i}" rows="2" readonly>${esc(w.title)}</textarea><button type="button" class="small" data-paste="t${i}">${ICONS.copy}<span>제목 복사</span></button>
+<label for="d${i}">설명</label><textarea id="d${i}" rows="7" readonly>${esc(w.desc)}</textarea><button type="button" class="small" data-paste="d${i}">${ICONS.copy}<span>설명 복사</span></button></details></div></li>`;
+      })
+      .join("\n")}</ol>
+<script type="application/json" id="topics">${json([...new Map(rows.map((r) => [r.slot.key, r.match.topic])).values()])}</script>
+<button type="button" class="go" data-all>${ICONS.save}<span>고른 ${left}편 한꺼번에 저장</span></button>
+<p class="say" data-all-say role="status" aria-live="polite">파일 이름이 곧 제목이라, 컴퓨터로 유튜브에 올리면 제목 칸이 채워져 있습니다</p>
+<noscript><p class="warn">영상은 자바스크립트를 켜야 만들 수 있습니다. 편성표와 올릴 글은 위에서 그대로 볼 수 있습니다.</p></noscript>
+${more ? `<p><a class="small wide" href="${path}?n=${turn + 1}" rel="nofollow">다른 일곱 편으로 바꾸기</a></p>` : ""}</section>
+<section class="series" aria-labelledby="cal-h"><h2 id="cal-h">달력에 한 번 넣어 두면 매주 바뀝니다</h2>
+<p>날마다 올릴 시각에 일정이 뜨고, 일정 안에 그날의 제목과 설명이 들어 있습니다. 새 에디션이 나오면 다음 주 일곱 편으로 저절로 바뀝니다.</p>
+<p class="at"><label for="hour">올릴 시각</label> <select id="hour" data-hour>${[7, 8, 12, 17, 18, 19, 20, 21, 22].map((h) => `<option value="${h}"${h === 19 ? " selected" : ""}>${h < 12 ? `아침 ${h}시` : h === 12 ? "낮 12시" : h < 18 ? `낮 ${h - 12}시` : `저녁 ${h - 12}시`}</option>`).join("")}</select></p>
+<p class="remind"><a class="small" data-cal href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(ics)}" target="_blank" rel="noopener">구글 캘린더(컴퓨터에서)</a><a class="small" data-cal href="${esc(ics)}">아이폰·맥 달력</a><a class="small" data-cal href="${path}.ics?h=19">달력 파일(.ics)</a></p>
+<p class="tip">구글 캘린더는 새 편성표를 하루쯤 늦게 받아 갈 때가 있습니다.</p></section>
+<section class="rules" aria-labelledby="how-h"><h2 id="how-h">일곱 편은 이렇게 고릅니다</h2>
+<dl><dt>이야깃거리가 센 질문부터</dt><dd>발표된 1위와 제일 많이 불린 이름이 어긋난 질문, 1위가 한 번도 안 불린 질문이 앞에 섭니다. 무작위는 쓰지 않아서 누가 열어도 같은 편성표입니다.</dd>
+<dt>같은 질문은 몇 주 쉬게</dt><dd>질문을 몇 주 치로 나눠 두고 차례로 꺼냅니다. 지난주에 올린 질문이 바로 다시 나오지 않습니다.</dd>
+<dt>기록이 바뀌면 영상도 바뀝니다</dt><dd>횟수와 순위는 매주 일요일 GenRank.com의 새 에디션에서 받습니다. 위에 적은 글은 저장할 때의 에디션 기준입니다.</dd></dl></section>`,
+  );
 }
 
 const picker = (
@@ -429,9 +516,9 @@ export function sitemap(origin: string, index: Index): string {
       .map((c) => c.week)
       .sort()
       .at(-1);
-  if (week) seen.set("/", week);
+  if (week) for (const p of ["/", link.week(), ...themes.map((x) => link.week(x))]) seen.set(encodeURI(p), week);
   for (const c of index.cards) seen.set(link.topic(c.key), c.week);
-  for (const c of index.cards) for (const q of c.solos ?? []) seen.set(link.solo(q), c.week);
+  for (const c of index.cards) for (const q of c.shorts ?? []) seen.set(link.solo(q.slug), c.week);
   for (const c of index.cards)
     for (const r of c.runners) if (!seen.has(link.runner(r.slug))) seen.set(link.runner(r.slug), c.week);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...seen].map(([p, w]) => `<url><loc>${esc(origin + p)}</loc><lastmod>${w}</lastmod></url>`).join("\n")}\n</urlset>\n`;

@@ -37,3 +37,21 @@ export function episode(key: string, week: string): number {
     i = w.indexOf(week);
   return i >= 0 ? i + 1 : w.length + 1;
 }
+
+/* 편성표에서 저장한 편. 에디션이 바뀌면 지난 것은 지운다 */
+const WEEK = "no1-week";
+export function saved(week: string): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(WEEK) ?? "{}") as Record<string, unknown>;
+    return Array.isArray(v[week]) ? (v[week] as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+export function stamp(week: string, slot: string) {
+  try {
+    localStorage.setItem(WEEK, JSON.stringify({ [week]: [...new Set([...saved(week), slot])] }));
+  } catch {
+    /* 표시만 안 남는다 */
+  }
+}

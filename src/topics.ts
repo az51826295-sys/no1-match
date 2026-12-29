@@ -36,7 +36,9 @@ export const TOPICS = [
 ] as const;
 export type TopicKey = (typeof TOPICS)[number];
 
-/** 홈 화면의 묶음 */
+/** 묶음 이름을 주소에 쓰는 꼴: 볼 거리 → 볼-거리 */
+export const themePath = (name: string) => name.replace(/\s+/g, "-");
+/** 홈 화면의 묶음. 채널 성격별 편성표도 이 묶음으로 짠다 */
 export const GROUPS: readonly { name: string; keys: readonly TopicKey[] }[] = [
   {
     name: "볼거리",

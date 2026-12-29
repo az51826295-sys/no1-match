@@ -2,9 +2,12 @@
 import { facts, lineup, makeMatch, postText, type Match, type Topic } from "../src/plan.ts";
 import { SHOW } from "../src/site.ts";
 import { about, esc, evidence } from "../src/view.ts";
+import { bakeAll, download, fileName, font, load } from "./batch.ts";
+import { copy } from "./copy.ts";
 import { Player } from "./player.ts";
 import { save, Unable, type Saved } from "./save.ts";
 import { drop, episode, keep, read } from "./series.ts";
+import { week as weekSheet } from "./week.ts";
 
 const $ = <T extends Element = HTMLElement>(q: string, from: ParentNode = document) => from.querySelector<T>(q);
 const all = <T extends Element = HTMLElement>(q: string, from: ParentNode = document) => [
@@ -18,28 +21,10 @@ const label = (b: Element | null, text: string) => {
   const s = b && $("span", b);
   if (s) s.textContent = text;
 };
-const fileName = (m: Match, ext: string) =>
-  `${(m.solo ? m.legs[0]!.text : `${m.topic.title} ${SHOW}`).replace(/[^0-9a-z가-힣]+/gi, "-").replace(/^-|-$/g, "")}-${m.topic.week}.${ext}`;
 /** 연재 목록에 적는 자리: 종목은 종목 이름표로, 질문 하나짜리는 q/질문 으로 */
 const place = (m: Match) => (m.solo ? `q/${m.solo}` : m.topic.key);
 const title = (m: Match) => (m.solo ? m.legs[0]!.text : `${m.topic.title} ${SHOW}`);
 const phone = matchMedia("(pointer: coarse)").matches;
-
-/** 캔버스에 쓰는 글꼴. 늦으면 기다리지 않고 기본 글꼴로 시작했다가, 오면 바뀐다 */
-const font = () =>
-  Promise.race([
-    Promise.all(["가1", "A1"].map((s) => document.fonts.load('40px "Black Han Sans"', s))).catch(() => []),
-    new Promise((go) => setTimeout(go, 3000)),
-  ]);
-
-function download(blob: Blob, name: string): string {
-  const url = URL.createObjectURL(blob),
-    a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  return url;
-}
 
 async function start() {
   const node = $("#topic"),
@@ -181,28 +166,7 @@ async function start() {
     }
   };
   for (const b of all<HTMLButtonElement>("[data-copy]"))
-    b.onclick = async () => {
-      const { title, desc } = texts(),
-        text = b.dataset.copy === "title" ? title : desc,
-        was = $("span", b)!.textContent!;
-      let ok = true;
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch {
-        /* 클립보드를 막은 브라우저: 글상자를 잠깐 놓고 골라서 복사한다. 홈에는 글상자가 따로 없다 */
-        const box = document.createElement("textarea");
-        box.value = text;
-        box.readOnly = true;
-        box.style.cssText = "position:fixed;top:0;opacity:0";
-        document.body.append(box);
-        box.select();
-        ok = document.execCommand("copy");
-        box.remove();
-        b.focus();
-      }
-      label(b, ok ? "복사했습니다" : "복사가 막혀 있습니다");
-      setTimeout(() => label(b, was), 1800);
-    };
+    b.onclick = () => void copy(b, b.dataset.copy === "title" ? texts().title : texts().desc);
 
   /* 선수 바꾸기: 둘에서 넷. 다섯째를 누르면 먼저 고른 선수가 자리를 내준다 */
   if (picks) {
@@ -257,7 +221,9 @@ async function start() {
   }
 }
 
-const href = (k: string) => (k.startsWith("q/") ? `/q/${encodeURIComponent(k.slice(2))}` : `/t/${k}`);
+const sheet = (k: string) => k.split("/")[0] === "week",
+  href = (k: string) =>
+    k.startsWith("q/") ? `/q/${encodeURIComponent(k.slice(2))}` : sheet(k) ? encodeURI(`/${k}`) : `/t/${k}`;
 
 /** 홈의 내 연재: 새 에디션이 나온 종목을 모아 한꺼번에 만든다 */
 async function series() {
@@ -274,15 +240,17 @@ async function series() {
   }
   if (!box || !keys.length) return;
   if (due.length) $(".hero")?.after($("#series")!);
+  /* 편성표는 여기서 만들지 않고 편성표 화면으로 보낸다. 날을 고르는 일이 남아 있어서다 */
+  const list = due.filter((k) => !sheet(k));
   box.innerHTML = `<ul class="shows">${keys
     .map((k) => {
       const s = mine[k]!,
         ready = due.includes(k);
-      return `<li data-show="${esc(k)}"><a href="${esc(href(k))}">${esc(s.of ? s.name : `${s.name} ${SHOW}`)}</a><span>${ready ? `<b>${s.weeks.length + 1}화 나올 차례</b>` : `${s.weeks.length}화까지 저장함`}</span><button type="button" class="x" data-drop="${esc(k)}" aria-label="${esc(s.name)} 연재 그만두기">그만</button></li>`;
+      return `<li data-show="${esc(k)}"><a href="${esc(href(k))}">${esc(s.of ? s.name : `${s.name} ${SHOW}`)}</a><span>${sheet(k) ? (ready ? "<b>새 편성표 나옴</b>" : "이번 주 편성표 저장함") : ready ? `<b>${s.weeks.length + 1}화 나올 차례</b>` : `${s.weeks.length}화까지 저장함`}</span><button type="button" class="x" data-drop="${esc(k)}" aria-label="${esc(s.name)} 연재 그만두기">그만</button></li>`;
     })
     .join(
       "",
-    )}</ul>${due.length ? `<button type="button" class="go" data-batch><span>이번 주 ${due.length}편 한꺼번에 저장</span></button>` : "<p>이번 에디션은 모두 저장했습니다. 다음 에디션은 일요일에 나옵니다.</p>"}<p data-batch-say role="status" aria-live="polite"></p>`;
+    )}</ul>${list.length ? `<button type="button" class="go" data-batch><span>이번 주 ${list.length}편 한꺼번에 저장</span></button>` : due.length ? "" : "<p>이번 에디션은 모두 저장했습니다. 다음 에디션은 일요일에 나옵니다.</p>"}<p data-batch-say role="status" aria-live="polite"></p>`;
   for (const b of all<HTMLButtonElement>("[data-drop]", box))
     b.onclick = () => {
       drop(b.dataset.drop!);
@@ -303,37 +271,27 @@ async function series() {
     };
     let done = 0,
       missed = 0;
-    await font();
+    batch.classList.add("busy");
+    if (phone) tell("화면을 켜 둔 채 기다려 주세요");
     try {
-      for (const k of due) {
-        const doc = new DOMParser().parseFromString(
-            await (await fetch(href(k), { signal: stop.signal })).text(),
-            "text/html",
-          ),
-          /* 새 에디션에서 빠진 질문은 건너뛴다 */
-          found = doc.querySelector("#topic")?.textContent,
-          t = found ? (JSON.parse(found) as Topic) : null,
-          m = t && makeMatch(t, undefined, doc.querySelector<HTMLElement>("[data-stage]")?.dataset.solo);
-        if (!m) {
-          missed++;
-          continue;
-        }
-        const r = await save(
-          m,
-          (p) => {
-            batch.classList.add("busy");
-            batch.style.setProperty("--p", `${Math.round(((done + p) / due.length) * 100)}%`);
-            if (!done && phone) tell("화면을 켜 둔 채 기다려 주세요");
-            label(batch, `${done + 1}/${due.length} ${Math.round(p * 100)}% · 누르면 그만두기`);
+      await bakeAll(
+        list.map((k) => (signal) => load(href(k), signal)),
+        stop.signal,
+        {
+          progress(i, p) {
+            batch.style.setProperty("--p", `${Math.round(((i + p) / list.length) * 100)}%`);
+            label(batch, `${i + 1}/${list.length} ${Math.round(p * 100)}% · 누르면 그만두기`);
           },
-          stop.signal,
-          () => {},
-        );
-        download(r.blob, fileName(m, r.ext));
-        keep(k, title(m), m.topic.week, m.topic.key);
-        done++;
-        tell(`${done}편 저장했습니다. 제목과 설명은 종목 화면에서 복사할 수 있습니다.`);
-      }
+          saved(i, m) {
+            keep(list[i]!, title(m), m.topic.week, m.topic.key);
+            done++;
+            tell(`${done}편 저장했습니다. 제목과 설명은 종목 화면에서 복사할 수 있습니다.`);
+          },
+          missed() {
+            missed++;
+          },
+        },
+      );
       const text = `${done}편 모두 저장했습니다. 제목과 설명은 종목 화면에서 복사할 수 있습니다.${missed ? ` 이번 에디션에서 빠진 질문 ${missed}개는 건너뛰었습니다.` : ""}`;
       await series();
       $("[data-batch-say]")!.textContent = text;
@@ -352,3 +310,4 @@ async function series() {
 
 void start();
 void series();
+void weekSheet();

@@ -1,12 +1,14 @@
 /** 서버와 브라우저가 같이 쓰는 조각들. 처음 화면은 서버가, 선수를 바꾼 뒤에는 브라우저가 같은 함수로 그린다 */
 import { SITE } from "./genrank.ts";
 import { byRank, day, josa, short, solos, type Match, type Topic } from "./plan.ts";
+import { themePath } from "./topics.ts";
 
 export const esc = (s: string | number) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const link = {
   topic: (key: string) => `/t/${key}`,
   runner: (slug: string) => `/r/${encodeURIComponent(slug)}`,
   /** 질문 하나로 달리는 화면 */ solo: (slug: string) => `/q/${encodeURIComponent(slug)}`,
+  /** 일주일 편성표 */ week: (theme: string | null = null) => `/week${theme ? `/${themePath(theme)}` : ""}`,
   category: (key: string) => `${SITE}/c/${key}`,
   question: (slug: string) => `${SITE}/q/${encodeURIComponent(slug)}`,
   entity: (slug: string) => `${SITE}/e/${encodeURIComponent(slug)}`,

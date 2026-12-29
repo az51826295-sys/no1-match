@@ -1,7 +1,9 @@
 /** 길 안내. 화면은 pages.ts, 기록은 store.ts 가 맡는다. GenRank.com 은 크론만 부르고, 방문자가 와도 부르지 않는다 */
-import { calendar, home, oops, runnerPage, sitemap, soloPage, todays, topicPage } from "./pages.ts";
-import { readIndex, readTopic, refresh } from "./store.ts";
+import { calendar, home, oops, rowsOf, runnerPage, sitemap, soloPage, todays, topicPage, weekPage } from "./pages.ts";
 import { solos, type Topic } from "./plan.ts";
+import { readIndex, readTopic, refresh } from "./store.ts";
+import { themePath } from "./topics.ts";
+import { feed, schedule, themes } from "./week.ts";
 
 export type Env = {
   DATA: KVNamespace;
@@ -32,10 +34,12 @@ const html = (body: string, status = 200) => send(body, "text/html", status);
 async function shared(req: Request, env: Env, ctx: ExecutionContext, draw: () => Promise<Response>): Promise<Response> {
   if (!env.VERSION?.id) return draw();
   const { origin, pathname, searchParams } = new URL(req.url),
-    picked = searchParams.get("r"),
-    key = new Request(
-      `${origin}${pathname}?v=${env.VERSION.id}${picked ? `&r=${encodeURIComponent(picked.slice(0, 600))}` : ""}`,
-    ),
+    /* 화면을 바꾸는 값만 본다: 선수(r), 다른 편성(n), 달력 시각(h) */
+    asked = ["r", "n", "h"]
+      .filter((k) => searchParams.get(k))
+      .map((k) => `&${k}=${encodeURIComponent(searchParams.get(k)!.slice(0, 600))}`)
+      .join(""),
+    key = new Request(`${origin}${pathname}?v=${env.VERSION.id}${asked}`),
     hit = await caches.default.match(key);
   if (hit) return hit;
   const res = await draw();
@@ -80,10 +84,27 @@ async function answer(req: Request, env: Env): Promise<Response> {
     if (topic)
       return html(topicPage({ topic, index, origin, now, picked: url.searchParams.get("r")?.split(",").slice(0, 8) }));
     const ask = /^\/q\/([^/]+)$/.exec(path)?.[1],
-      owner = ask ? index.cards.find((c) => c.solos?.includes(ask)) : undefined,
+      owner = ask ? index.cards.find((c) => c.shorts?.some((q) => q.slug === ask)) : undefined,
       about = owner ? await readTopic(env.DATA, owner.key) : null;
     if (ask && about && solos(about).some((q) => q.slug === ask))
       return html(soloPage({ slug: ask, topic: about, index, origin, now }));
+    const week = /^\/week(?:\/([^/]+?))?(\.ics)?$/.exec(path),
+      theme = week?.[1] ? themes.find((x) => themePath(x) === week[1]) : null;
+    if (week && theme !== undefined) {
+      const number = (k: string, or: number, max: number) => {
+          const v = Number(url.searchParams.get(k) ?? or);
+          return Number.isInteger(v) && v >= 0 && v <= max ? v : or;
+        },
+        turn = number("n", 0, 20),
+        slots = schedule(index, theme, turn),
+        keys = [...new Set(slots.map((s) => s.key))],
+        topics = (await Promise.all(keys.map((k) => readTopic(env.DATA, k)))).filter((x): x is Topic => !!x),
+        rows = rowsOf(slots, new Map(topics.map((x) => [x.key, x])));
+      if (rows.length)
+        return week[2]
+          ? send(feed({ rows, theme, hour: number("h", 19, 23), origin, now }), "text/calendar", 200, 3600)
+          : html(weekPage({ rows, index, theme, turn, origin, now }));
+    }
     const slug = /^\/r\/([^/]+)$/.exec(path)?.[1],
       keys = slug ? index.cards.filter((c) => c.runners.some((r) => r.slug === slug)).map((c) => c.key) : [];
     if (slug && keys.length) {

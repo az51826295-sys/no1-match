@@ -188,7 +188,7 @@ test("질문 목록이 없는 옛 줄은 창고 기록으로 다시 적고, 그�
   await run(kv, api("2026-12-27"), 130);
   const index = await readIndex(kv),
     whole = structuredClone(index);
-  for (const c of index.cards.slice(0, 3)) delete c.solos;
+  for (const c of index.cards.slice(0, 3)) delete c.shorts;
   await kv.put("index", JSON.stringify(index));
   const get = api("2026-12-27"),
     notes = await run(kv, get, 5, T0 + 131 * 2 * MIN);

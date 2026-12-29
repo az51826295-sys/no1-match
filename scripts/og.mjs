@@ -39,6 +39,7 @@ const jobs = await page.evaluate(async (names) => {
   };
   return [
     ["home", bake("얼굴도 목소리도 없이", "이번 주 쇼츠 한 편", window.NAME)],
+    ["week", bake("하루 한 편이면", "이번 주 편성표", window.NAME)],
     ...window.TOPICS.map((k) => [k, bake(window.topicTitle(k, names[k]), window.SHOW, "AI가 부른 만큼 달린다")]),
   ];
 }, names);

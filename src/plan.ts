@@ -199,7 +199,8 @@ function sprinters(t: Topic, q: Ask, n = 4): Runner[] {
   const named = t.runners.filter((r) => calls(r) > 0).sort((a, b) => calls(b) - calls(a) || a.rank - b.rank),
     /* 1위가 안 불린 것이 이야깃거리가 되는 건 순위권 이름이 절반 넘게 나온 넓은 질문뿐이다("즉석밥"에 라면이 없는 것은 당연하다). 비슷한 이름이 따로 불렸을 때도 0번이라고 하지 않는다 */
     first = byRank(t.runners).find(
-      (r) => calls(r) > 0 || (named.length * 2 >= t.runners.length && !q.kin.includes(t.runners.indexOf(r))),
+      (r) =>
+        calls(r) > 0 || (r.rank === 1 && named.length * 2 >= t.runners.length && !q.kin.includes(t.runners.indexOf(r))),
     );
   for (const r of named) if (out.length < n - 1) put(r);
   put(first);
@@ -523,7 +524,8 @@ function soloFacts(m: Match): Fact[] {
   else if (m.twist)
     put(
       "twist",
-      400 + total[top]! - total[c]!,
+      /* 1위가 이 질문에 안 나와 2위나 3위가 대신 선 경기는 뒤집힘이 덜 놀랍다 */
+      (king.rank === 1 ? 400 : 320) + total[top]! - total[c]!,
       `제일 많이 불린 건 ${tops(m)}(${total[top]}번), 그런데 ${t.title} ${king.rank}위는 ${n(c)}(${total[c]}번)`,
       `제일 많이 불린 건 ${tops(m, true)}`,
     );
