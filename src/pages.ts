@@ -57,7 +57,7 @@ ${body}
 </main>
 <footer class="foot">
 <p><b>출처: ${out("https://www.genrank.com/ko-kr", "GenRank.com")}</b> · 순위와 질문별 기록은 ${out(API_DOCS, "GenRank.com API v2")}로 받습니다. AI가 답에서 부른 이름을 센 기록이며, 품질이나 판매 순위가 아닙니다. GenRank.com이 이 영상이나 이름을 추천한다는 뜻도 아닙니다.</p>
-<p>저장한 종목은 이 브라우저에만 적습니다. 영상도 이 기기 안에서 만들고 어디로도 보내지 않습니다.${REPO ? ` · ${out(REPO, "소스 코드")}` : ""}</p>
+<p>저장한 종목은 이 브라우저에만 적습니다. 영상도 이 기기 안에서 만들고 어디로도 보내지 않습니다. 방문 수만 쿠키 없이 셉니다(Cloudflare Web Analytics).${REPO ? ` · ${out(REPO, "소스 코드")}` : ""}</p>
 </footer>
 </body>
 </html>`;

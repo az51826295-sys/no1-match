@@ -1,7 +1,8 @@
 /** 미리 보기. 저장할 때와 똑같은 그림 함수를 화면 크기만 줄여서 쓴다 */
 import type { Match } from "../src/plan.ts";
 import { draw, W } from "./draw.ts";
-import { mix, RATE } from "./sound.ts";
+import { soundOf } from "./mixer.ts";
+import { RATE } from "./sound.ts";
 
 export class Player {
   private at = 0;
@@ -61,7 +62,7 @@ export class Player {
     this.paint();
     this.turn();
   }
-  /** 소리는 누른 뒤에만 난다 */
+  /** 소리는 누른 뒤에만 난다. 다 만들어지면 그때 보이는 장면부터 들린다 */
   async sound(yes: boolean) {
     this.loud = yes;
     if (yes) {
@@ -71,6 +72,18 @@ export class Player {
     }
     this.mute();
     this.turn();
+    if (yes) await this.ready();
+  }
+  private async ready() {
+    const { m, ac } = this;
+    if (!ac || this.track?.m === m) return;
+    const [l, r] = await soundOf(m),
+      b = ac.createBuffer(2, l.length, RATE);
+    b.copyToChannel(l, 0);
+    b.copyToChannel(r, 1);
+    if (this.m !== m) return;
+    this.track = { m, b };
+    if (this.on && this.seen && !document.hidden) this.hear();
   }
   private mute() {
     this.src?.stop();
@@ -79,11 +92,8 @@ export class Player {
   private hear() {
     if (!this.loud || !this.ac || this.src) return;
     if (this.track?.m !== this.m) {
-      const [l, r] = mix(this.m),
-        b = this.ac.createBuffer(2, l.length, RATE);
-      b.copyToChannel(l as Float32Array<ArrayBuffer>, 0);
-      b.copyToChannel(r as Float32Array<ArrayBuffer>, 1);
-      this.track = { m: this.m, b };
+      void this.ready();
+      return;
     }
     this.src = this.ac.createBufferSource();
     this.src.buffer = this.track.b;

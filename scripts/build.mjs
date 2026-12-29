@@ -5,8 +5,8 @@ import { cpSync, rmSync } from "node:fs";
 rmSync("dist", { recursive: true, force: true });
 cpSync("public", "dist", { recursive: true });
 await build({
-  entryPoints: ["client/app.ts"],
-  outfile: "dist/app.js",
+  entryPoints: { app: "client/app.ts", mixer: "client/mixer.worker.ts" },
+  outdir: "dist",
   bundle: true,
   minify: true,
   format: "esm",

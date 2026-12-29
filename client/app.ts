@@ -70,12 +70,13 @@ async function start() {
   sound.onclick = async () => {
     const yes = !player.loud;
     sound.setAttribute("aria-pressed", String(yes));
-    label(sound, yes ? "소리 끄기" : "소리 켜기");
+    label(sound, yes ? "준비 중" : "소리 켜기");
     try {
       await player.sound(yes);
     } catch {
       say("이 브라우저에서는 미리 듣기가 안 됩니다. 저장한 파일에는 소리가 들어갑니다.");
     }
+    label(sound, player.loud ? "소리 끄기" : "소리 켜기");
   };
 
   const go = $<HTMLButtonElement>("[data-save]")!,

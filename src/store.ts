@@ -134,14 +134,15 @@ export async function step(kv: Store, get: Get, now = Date.now()): Promise<strin
     await kv.put("state", JSON.stringify({ ...s, ...change, note }));
     return note;
   };
-  const tired = (left: number): Partial<State> => (left < RESERVE ? { pause: now + 6 * HOUR } : {});
+  const tired = (left: number): Partial<State> => (left < RESERVE ? { pause: now + 6 * HOUR } : {}),
+    rest = (left: number) => (Number.isFinite(left) ? ` · 남은 횟수 ${left}` : "");
   try {
     if (!s.job && now - s.checked >= gap(s, now)) {
       const { body, left } = await get<Runs>("/runs"),
         week = finishedWeek(body);
       return save(
         { week: week ?? s.week, checked: now, ...tired(left) },
-        week && week !== s.week ? `새 에디션 ${week}` : "새 에디션 없음",
+        (week && week !== s.week ? `새 에디션 ${week}` : "새 에디션 없음") + rest(left),
       );
     }
     if (s.job) {
@@ -150,7 +151,7 @@ export async function step(kv: Store, get: Get, now = Date.now()): Promise<strin
         const { body, left } = await get<Results>("/questions/results", { slugs: todo.slice(0, BITE).join(",") });
         return save(
           { job: { key, rank, todo: todo.slice(BITE), cuts: [...cuts, ...cut(body)] }, ...tired(left) },
-          `${key} 질문 ${Math.min(BITE, todo.length)}개`,
+          `${key} 질문 ${Math.min(BITE, todo.length)}개` + rest(left),
         );
       }
       /* 순위를 받은 뒤에 새 에디션이 나와 버렸으면, 섞지 않고 처음부터 다시 받는다 */
@@ -175,7 +176,7 @@ export async function step(kv: Store, get: Get, now = Date.now()): Promise<strin
       asks = await get<Questions>(`/categories/${key}/questions`, { limit: "60" });
     return save(
       { job: { key, rank: rank.body, todo: activeSlugs(asks.body).slice(0, ASKS), cuts: [] }, ...tired(asks.left) },
-      `${key} 시작`,
+      `${key} 시작` + rest(asks.left),
     );
   } catch (e) {
     /* 막히면 잠깐 쉬고 다시. 화면에는 지난 에디션이 그대로 남는다 */

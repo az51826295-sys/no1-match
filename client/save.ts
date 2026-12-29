@@ -7,7 +7,8 @@
 import { ArrayBufferTarget, Muxer } from "mp4-muxer";
 import type { Match } from "../src/plan.ts";
 import { draw, H, W } from "./draw.ts";
-import { mix, RATE } from "./sound.ts";
+import { soundOf } from "./mixer.ts";
+import { RATE } from "./sound.ts";
 
 export type Saved = { blob: Blob; ext: "mp4" | "webm"; sound: boolean; how: "encode" | "record" };
 export type Progress = (part: number) => void;
@@ -64,10 +65,15 @@ async function audioSetting(): Promise<(AudioEncoderConfig & { kind: "aac" | "op
   return null;
 }
 
+/**
+ * 한 장씩 그려 mp4 로 묶는다. lanes 가 2면 앞 절반과 뒤 절반을 변환기 둘이 나눠 굽는다.
+ * 그림은 시각만 있으면 어느 장이든 바로 그릴 수 있어서, 순서대로 굽지 않아도 된다.
+ */
 async function encode(
   m: Match,
   video: VideoEncoderConfig,
   audio: AudioEncoderConfig & { kind: "aac" | "opus" },
+  lanes: number,
   on: Progress,
   stop: AbortSignal,
 ): Promise<Saved> {
@@ -79,6 +85,9 @@ async function encode(
   });
   let broke: unknown,
     moved = performance.now();
+  const alive = () => {
+    moved = performance.now();
+  };
   const fail = (e: unknown) => {
     broke ??= e;
   };
@@ -98,15 +107,74 @@ async function encode(
     }
     check();
   };
-  /* 소리 먼저 */
-  const [l, r] = mix(m),
-    ae = new AudioEncoder({
-      output: (c, meta) => {
-        moved = performance.now();
-        muxer.addAudioChunk(c, meta);
+
+  /* 소리는 뒤쪽에서 만들게 시켜 두고 그림부터 굽는다 */
+  const made = soundOf(m);
+  made.catch(() => {});
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const c = canvas.getContext("2d", { alpha: false })!,
+    frames = Math.round(m.time.total * FPS),
+    settings = new Set<string>();
+  const crew = Array.from({ length: lanes }, (_, k) => {
+    const from = Math.round((k * frames) / lanes),
+      to = Math.round(((k + 1) * frames) / lanes),
+      kept: EncodedVideoChunk[] = [];
+    const ve = new VideoEncoder({
+      output: (chunk, meta) => {
+        alive();
+        const d = meta?.decoderConfig?.description;
+        if (d) settings.add(String(new Uint8Array(ArrayBuffer.isView(d) ? d.buffer : (d as ArrayBuffer))));
+        /* 앞 절반은 나오는 대로, 뒤 절반은 모아 두었다가 뒤에 잇는다 */
+        if (k === 0) muxer.addVideoChunk(chunk, meta);
+        else kept.push(chunk);
       },
       error: fail,
     });
+    ve.configure(video);
+    return { ve, from, to, next: from, kept };
+  });
+  try {
+    for (let done = 0; done < frames;) {
+      const free = crew.filter((x) => x.next < x.to && x.ve.encodeQueueSize <= 4);
+      if (!free.length) {
+        check();
+        await new Promise((go) => setTimeout(go, 4));
+        continue;
+      }
+      for (const x of free) {
+        const i = x.next++;
+        draw(c, m, i / FPS);
+        const f = new VideoFrame(canvas, { timestamp: Math.round((i / FPS) * 1e6), duration: Math.round(1e6 / FPS) });
+        x.ve.encode(f, { keyFrame: (i - x.from) % (FPS * 2) === 0 });
+        f.close();
+        done++;
+      }
+      if (done % 4 < free.length) {
+        on((0.97 * done) / frames);
+        await breathe();
+        check();
+      }
+    }
+    alive();
+    for (const x of crew) await finish(x.ve);
+  } finally {
+    for (const { ve } of crew) if (ve.state !== "closed") ve.close();
+    canvas.width = canvas.height = 0;
+  }
+  if (settings.size > 1) throw new Error("두 변환기의 설정이 달라 이을 수 없습니다");
+  for (const x of crew) for (const chunk of x.kept) muxer.addVideoChunk(chunk);
+
+  const [l, r] = await made,
+    ae = new AudioEncoder({
+      output: (chunk, meta) => {
+        alive();
+        muxer.addAudioChunk(chunk, meta);
+      },
+      error: fail,
+    });
+  alive();
   ae.configure(audio);
   for (let i = 0, step = 4800; i < l.length; i += step) {
     const n = Math.min(step, l.length - i),
@@ -126,43 +194,6 @@ async function encode(
   }
   await finish(ae);
   ae.close();
-  on(0.03);
-  /* 그림 */
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const c = canvas.getContext("2d", { alpha: false })!,
-    frames = Math.round(m.time.total * FPS);
-  const ve = new VideoEncoder({
-    output: (k, meta) => {
-      moved = performance.now();
-      muxer.addVideoChunk(k, meta);
-    },
-    error: fail,
-  });
-  ve.configure(video);
-  try {
-    for (let i = 0; i < frames; i++) {
-      draw(c, m, i / FPS);
-      const f = new VideoFrame(canvas, { timestamp: Math.round((i / FPS) * 1e6), duration: Math.round(1e6 / FPS) });
-      ve.encode(f, { keyFrame: i % (FPS * 2) === 0 });
-      f.close();
-      while (ve.encodeQueueSize > 5) {
-        check();
-        await new Promise((go) => setTimeout(go, 4));
-      }
-      if (i % 4 === 3) {
-        on(0.03 + (0.95 * i) / frames);
-        await breathe();
-        check();
-      }
-    }
-    moved = performance.now();
-    await finish(ve);
-  } finally {
-    if (ve.state !== "closed") ve.close();
-    canvas.width = canvas.height = 0;
-  }
   muxer.finalize();
   on(1);
   return { blob: new Blob([muxer.target.buffer], { type: "video/mp4" }), ext: "mp4", sound: true, how: "encode" };
@@ -182,11 +213,13 @@ async function record(m: Match, on: Progress, stop: AbortSignal): Promise<Saved>
   canvas.height = H;
   const c = canvas.getContext("2d", { alpha: false })!;
   draw(c, m, 0);
-  const ac = new AudioContext({ sampleRate: RATE }),
-    [l, r] = mix(m),
+  const ac = new AudioContext({ sampleRate: RATE });
+  void ac.resume();
+  const [l, r] = await soundOf(m),
     b = ac.createBuffer(2, l.length, RATE);
-  b.copyToChannel(l as Float32Array<ArrayBuffer>, 0);
-  b.copyToChannel(r as Float32Array<ArrayBuffer>, 1);
+  stop.throwIfAborted();
+  b.copyToChannel(l, 0);
+  b.copyToChannel(r, 1);
   const src = ac.createBufferSource(),
     dest = ac.createMediaStreamDestination();
   src.buffer = b;
@@ -246,24 +279,15 @@ export async function save(m: Match, on: Progress, stop: AbortSignal, slow: () =
     const video = await videoSetting(),
       audio = await audioSetting();
     if (video && audio) {
-      try {
-        return await encode(m, video, audio, on, stop);
-      } catch (e) {
-        if (stop.aborted) throw e;
-        /* 된다고 해 놓고 못 하는 기기가 있다. 소프트웨어로 한 번 더, 그래도 안 되면 녹화 */
-        if (video.hardwareAcceleration !== "prefer-software")
-          try {
-            return await encode(
-              m,
-              { ...video, codec: "avc1.42e028", hardwareAcceleration: "prefer-software" },
-              audio,
-              on,
-              stop,
-            );
-          } catch (again) {
-            if (stop.aborted) throw again;
-          }
-      }
+      /* 폰은 메모리가 빠듯해 하나로, 컴퓨터는 둘로 나눠 굽는다. 된다고 해 놓고 못 하는 기기가 있어서 갈수록 순한 길로 내려간다 */
+      const wide = !matchMedia("(pointer: coarse)").matches && (navigator.hardwareConcurrency ?? 1) >= 4,
+        soft: VideoEncoderConfig = { ...video, codec: "avc1.42e028", hardwareAcceleration: "prefer-software" };
+      for (const [setting, lanes] of [...(wide ? [[video, 2] as const] : []), [video, 1] as const, [soft, 1] as const])
+        try {
+          return await encode(m, setting, audio, lanes, on, stop);
+        } catch (e) {
+          if (stop.aborted) throw e;
+        }
     }
     slow();
     return await record(m, on, stop);

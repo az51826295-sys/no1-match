@@ -48,7 +48,7 @@ test("빈 창고에서 시작해 종목 서른을 모두 채운다", async () =>
   const kv = memory(),
     get = api("2026-12-27"),
     notes = await run(kv, get, 1 + TOPICS.length * 4 + 3);
-  assert.equal(notes[0], "새 에디션 2026-12-27");
+  assert.match(notes[0]!, /^새 에디션 2026-12-27/);
   assert.equal(notes.at(-1), "모두 최신");
   const index = await readIndex(kv);
   assert.deepEqual(
