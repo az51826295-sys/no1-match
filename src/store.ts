@@ -24,7 +24,7 @@ import {
   type Results,
   type Runs,
 } from "./genrank.ts";
-import { facts, makeMatch, type Fact, type Topic } from "./plan.ts";
+import { facts, makeMatch, solos, type Fact, type Topic } from "./plan.ts";
 import { TOPICS } from "./topics.ts";
 
 export type Store = Pick<KVNamespace, "get" | "put">;
@@ -43,6 +43,8 @@ export type Card = {
   /** 기본 선수 넷. at = 결승선에 온 거리(0~1) */
   run: { slug: string; name: string; rank: number; at: number }[];
   runners: { slug: string; name: string; full: string; rank: number }[];
+  /** 질문 하나로도 달릴 수 있는 질문들. 예전에 적은 줄에는 없다 */
+  solos?: string[];
   /** 발표된 1위가 한 번도 안 불린 질문 */
   zero: { name: string; slug: string; ask: string; asked: number } | null;
   /** 모든 이름을 통틀어 제일 많이 불렸는데 1위는 아닌 이름 */
@@ -97,6 +99,7 @@ export function toCard(t: Topic): Card | null {
     fact: { ...all[0]!, ...(text ? { ask: text } : {}) },
     run: m.run.map((r, i) => ({ slug: r.slug, name: r.name, rank: r.rank, at: Math.round(last[i]! * 1000) / 1000 })),
     runners: t.runners.map(({ slug, name, full, rank }) => ({ slug, name, full, rank })),
+    solos: solos(t).map((q) => q.slug),
     zero: zero
       ? {
           name: first.name,
@@ -171,7 +174,12 @@ export async function step(kv: Store, get: Get, now = Date.now()): Promise<strin
     if (!s.week) return "아직 에디션을 모름";
     const have = new Map((await readIndex(kv)).cards.map((c) => [c.key, c.week])),
       key = TOPICS.find((k) => (have.get(k) ?? "") < s.week! && (s.later[k] ?? 0) <= now);
-    if (!key) return "모두 최신";
+    if (!key) {
+      /* 목록 줄의 모양이 바뀌었으면, 이미 받아 둔 기록으로 하나씩 다시 적는다. GenRank.com 은 부르지 않는다 */
+      const old = (await readIndex(kv)).cards.find((c) => !c.solos),
+        topic = old && (await readTopic(kv, old.key));
+      return topic && (await putTopic(kv, topic)) ? `${topic.key} 줄 다시 적음` : "모두 최신";
+    }
     const rank = await get<Rankings>(`/categories/${key}/rankings`, { limit: String(RUNNERS) }),
       asks = await get<Questions>(`/categories/${key}/questions`, { limit: "60" });
     return save(

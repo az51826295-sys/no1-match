@@ -60,7 +60,22 @@ export type Times = {
   total: number;
 };
 export type Fact = {
-  kind: "zero" | "self" | "lone" | "twist" | "crown" | "flip" | "split" | "jump" | "tie" | "sweep" | "turns" | "plain";
+  kind:
+    | "zero"
+    | "self"
+    | "lone"
+    | "twist"
+    | "crown"
+    | "flip"
+    | "split"
+    | "jump"
+    | "tie"
+    | "sweep"
+    | "turns"
+    | "full"
+    | "only"
+    | "lead"
+    | "plain";
   score: number;
   text: string;
   /** 영상에 뜨는 짧은 말(18자 안팎) */ say: string;
@@ -68,6 +83,7 @@ export type Fact = {
 };
 export type Match = {
   topic: Topic;
+  /** 질문 하나로만 달리는 한 판이면 그 질문 */ solo: string | null;
   run: Runner[];
   total: number[];
   asked: number;
@@ -86,9 +102,9 @@ const COUNT = ["", "하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", 
 export const count = (n: number) => COUNT[n] ?? String(n);
 const add = (l: readonly number[]) => l.reduce((a, b) => a + b, 0);
 const LEGS = 8;
-/** 질문이 몇 개든 영상은 30초를 넘지 않는다 */
-export function times(legs: number): Times {
-  const leg = Math.min(3.1, Math.max(2.25, 17 / legs)),
+/** 질문이 몇 개든 영상은 30초를 넘지 않는다. 질문 하나만 달릴 때는 콩주머니가 보이게 천천히 던진다 */
+export function times(legs: number, solo = false): Times {
+  const leg = solo ? 5.2 : Math.min(3.1, Math.max(2.25, 17 / legs)),
     start = 2.4,
     tape = start + leg * legs;
   return { start, leg, tape, review: tape + 1.4, podium: tape + 2.8, end: tape + 6.8, total: tape + 9 };
@@ -147,22 +163,43 @@ export const day = (d: string) => {
 export const plainName = (s: string) => s.toLowerCase().replace(/\(.*?\)|[^0-9a-z가-힣]/g, "");
 export const byRank = (run: readonly Runner[]): Runner[] => [...run].sort((a, b) => a.rank - b.rank);
 
-/** 처음 나오는 선수 넷. 앞선 선수의 이름을 통째로 품은 이름(종가 / 종가 총각김치)은 다음 선수에게 자리를 넘긴다 */
+/** 한 이름이 다른 이름을 통째로 품고 있나(종가 / 종가 총각김치) */
+const near = (x: Runner, y: Runner) => {
+  const a = plainName(x.name),
+    b = plainName(y.name);
+  return a.includes(b) || b.includes(a);
+};
+/** 처음 나오는 선수 넷. 앞선 선수와 이름이 겹치면 다음 선수에게 자리를 넘긴다 */
 export function lineup(t: Topic, n = 4): Runner[] {
   const out: Runner[] = [];
   /* 기록에 한 번도 안 나온 이름은 달릴 수가 없다 */
-  for (const [i, r] of t.runners.entries()) {
-    const a = plainName(r.name);
-    if (
-      out.length < n &&
-      t.asks.some((q) => q.calls[i]!.some((x) => x > 0)) &&
-      !out.some((x) => {
-        const b = plainName(x.name);
-        return a.includes(b) || b.includes(a);
-      })
-    )
+  for (const [i, r] of t.runners.entries())
+    if (out.length < n && t.asks.some((q) => q.calls[i]!.some((x) => x > 0)) && !out.some((x) => near(x, r)))
       out.push(r);
-  }
+  return out;
+}
+/** 질문 하나로도 경기가 되는 질문: 선수가 셋 넘게 불렸고, 그 질문에서 제일 많이 불린 이름이 선수 가운데 있다 */
+export const solos = (t: Topic): Ask[] =>
+  t.asks.filter((q) => {
+    const c = q.calls.map(add),
+      top = Math.max(0, ...c);
+    return q.asked >= 12 && c.filter((x) => x > 0).length >= 3 && top >= (q.top[0]?.calls ?? 0) && top * 4 >= q.asked;
+  });
+/** 질문 하나로 달릴 때의 선수 넷: 그 질문에서 많이 불린 셋과, 발표된 순위가 제일 앞인 이름 */
+function sprinters(t: Topic, q: Ask, n = 4): Runner[] {
+  const out: Runner[] = [],
+    calls = (r: Runner) => add(q.calls[t.runners.indexOf(r)]!),
+    put = (r: Runner | undefined) => {
+      if (r && out.length < n && !out.some((x) => near(x, r))) out.push(r);
+    };
+  const named = t.runners.filter((r) => calls(r) > 0).sort((a, b) => calls(b) - calls(a) || a.rank - b.rank),
+    /* 1위가 안 불린 것이 이야깃거리가 되는 건 순위권 이름이 절반 넘게 나온 넓은 질문뿐이다("즉석밥"에 라면이 없는 것은 당연하다). 비슷한 이름이 따로 불렸을 때도 0번이라고 하지 않는다 */
+    first = byRank(t.runners).find(
+      (r) => calls(r) > 0 || (named.length * 2 >= t.runners.length && !q.kin.includes(t.runners.indexOf(r))),
+    );
+  for (const r of named) if (out.length < n - 1) put(r);
+  put(first);
+  named.forEach(put);
   return out;
 }
 
@@ -224,17 +261,20 @@ export function arrange(c: readonly (readonly number[])[]): number[] {
   return out;
 }
 
-export function makeMatch(topic: Topic, picked?: readonly string[]): Match | null {
+/** solo 를 주면 그 질문 하나로만 달린다 */
+export function makeMatch(topic: Topic, picked?: readonly string[], solo?: string | null): Match | null {
+  const only = solo ? topic.asks.find((q) => q.slug === solo && q.asked > 0) : undefined;
+  if (solo && !only) return null;
   const chosen = [...new Set(picked ?? [])]
     .map((id) => topic.runners.find((r) => r.id === id || r.slug === id))
     .filter((r): r is Runner => !!r)
     .slice(0, 4);
   /* 레인은 이름 차례(가나다)로 — 순위대로 세우면 출발선에서 1위가 들통난다 */
-  const run = (chosen.length >= 2 ? chosen : lineup(topic))
+  const run = (chosen.length >= 2 ? chosen : only ? sprinters(topic, only) : lineup(topic))
       .slice()
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
     at = run.map((r) => topic.runners.indexOf(r));
-  const asks = topic.asks.filter((q) => q.asked > 0),
+  const asks = only ? [only] : topic.asks.filter((q) => q.asked > 0),
     rows = asks.map((q) => ({ q, by: at.map((i) => q.calls[i]!), calls: at.map((i) => add(q.calls[i]!)) })),
     live = rows.filter((r) => Math.max(...r.calls) > 0);
   if (run.length < 2 || !live.length) return null;
@@ -285,17 +325,18 @@ export function makeMatch(topic: Topic, picked?: readonly string[]): Match | nul
     b = mostCalled.includes(champion) ? byRank(run)[1]! : run[mostCalled[0]!]!;
   return {
     topic,
+    solo: only?.slug ?? null,
     run,
     total: cum,
     asked: add(legs.map((l) => l.asked)),
     legs,
-    time: times(legs.length),
+    time: times(legs.length, !!only),
     at: raw.map((l) => l.map((c) => c / far)),
     mostCalled,
     champion,
     twist: !mostCalled.includes(champion),
     skipped: asks.length - kept.length,
-    title: `${topic.title} 1위 결정전`,
+    title: only ? `“${only.text}” 한 판` : `${topic.title} 1위 결정전`,
     question: `${short(a.name, 8)}? ${short(b.name, 8)}?`,
   };
 }
@@ -320,9 +361,15 @@ const SELF: readonly [string, RegExp][] = [
   ["x-ai/", /^grok$/i],
 ];
 const quote = (s: string) => `“${s}”`;
+/** 제일 많이 불린 이름. 똑같이 불렸으면 둘 다 부른다 */
+const tops = (m: Match, max = 11): string => {
+  const l = m.mostCalled.map((i) => short(m.run[i]!.name, m.mostCalled.length > 1 ? Math.min(max, 7) : max));
+  return l.length > 2 ? `${l[0]} 외 ${l.length - 1}` : l.length === 2 ? `${josa(l[0]!, "과", "와")} ${l[1]}` : l[0]!;
+};
 
 /** 이 기록에서 이야깃거리가 되는 사실들. 센 것부터. 모두 횟수나 발표된 순위에서 바로 세어 나온 것만 적는다 */
 export function facts(m: Match): Fact[] {
+  if (m.solo) return soloFacts(m);
   const { topic: t, run, legs, champion: c, total } = m,
     out: Fact[] = [],
     n = (i: number, max = 11) => short(run[i]!.name, max),
@@ -383,8 +430,8 @@ export function facts(m: Match): Fact[] {
     put(
       "twist",
       400 + Math.min(29, total[many]! - total[c]!),
-      `${all} 많이 불린 건 ${n(many)}(${total[many]}번), 그런데 ${king.rank}위는 ${n(c)}(${total[c]}번)`,
-      `제일 많이 불린 건 ${n(many, 9)}`,
+      `${all} 많이 불린 건 ${tops(m)}(${total[many]}번), 그런데 ${king.rank}위는 ${n(c)}(${total[c]}번)`,
+      `제일 많이 불린 건 ${tops(m, 9)}`,
     );
   }
   if (king.rank === 1 && king.prev !== null && king.prev > 1)
@@ -448,7 +495,72 @@ export function facts(m: Match): Fact[] {
 }
 
 /** 영상과 함께 올릴 글. 종목·순위·에디션 날짜를 늘 같이 적는다(GenRank.com 1위 표시 사용 규칙). 제목에서는 1위를 미리 말하지 않는다 */
+/** 질문 하나짜리 경기의 이야깃거리. 제일 많이 불린 이름이 선수 가운데 있는 질문만 달리므로 "제일"이라고 말할 수 있다 */
+function soloFacts(m: Match): Fact[] {
+  const { topic: t, run, champion: c, total } = m,
+    l = m.legs[0]!,
+    out: Fact[] = [],
+    n = (i: number, max = 11) => short(run[i]!.name, max),
+    king = run[c]!,
+    order = run.map((_, i) => i).sort((a, b) => total[b]! - total[a]! || run[a]!.rank - run[b]!.rank),
+    [top, next] = [order[0]!, order[1]!],
+    kin = t.asks.find((a) => a.slug === m.solo)!.kin.includes(t.runners.indexOf(king));
+  const put = (kind: Fact["kind"], score: number, text: string, say: string) => out.push({ kind, score, text, say });
+  if (!total[c] && !kin)
+    put(
+      "zero",
+      480 + total[top]!,
+      `${josa(n(top), "은", "는")} ${total[top]}번, 그런데 ${t.title} ${king.rank}위 ${josa(n(c), "은", "는")} ${l.asked}번 중 한 번도 안 불렸다`,
+      `${king.rank}위 ${josa(n(c, 8), "은", "는")} 0번`,
+    );
+  else if (m.twist)
+    put(
+      "twist",
+      400 + total[top]! - total[c]!,
+      `제일 많이 불린 건 ${tops(m)}(${total[top]}번), 그런데 ${t.title} ${king.rank}위는 ${n(c)}(${total[c]}번)`,
+      `제일 많이 불린 건 ${tops(m, 9)}`,
+    );
+  if (total[top] === l.asked)
+    put(
+      "full",
+      370,
+      `${josa(n(top), "은", "는")} ${l.asked}번 물으면 ${l.asked}번 다 나왔다`,
+      `${l.asked}번 물어 ${l.asked}번 다`,
+    );
+  /* 한 AI 만 거듭 부른 이름 */
+  for (const i of order) {
+    const who = new Set(l.by[i]!);
+    if (who.size === 1 && total[i]! >= 2) {
+      const ai = t.ais[l.by[i]![0]!]!.name;
+      put("only", 330 + total[i]!, `${josa(n(i), "을", "를")} 부른 AI는 ${ai}뿐이다`, `${n(i, 8)}, ${ai}만 불렀다`);
+      break;
+    }
+  }
+  if (total[top] === total[next])
+    put(
+      "tie",
+      320,
+      `${josa(josa(n(top), "과", "와") + " " + n(next), "이", "가")} 똑같이 ${total[top]}번 불렸다`,
+      `똑같이 ${total[top]}번`,
+    );
+  else if (total[top]! - total[next]! >= l.asked / 4)
+    put(
+      "lead",
+      250 + total[top]! - total[next]!,
+      `${josa(n(top), "이", "가")} ${n(next)}보다 ${total[top]! - total[next]!}번 더 불렸다`,
+      `${total[top]! - total[next]!}번 차이로 앞섰다`,
+    );
+  put(
+    "plain",
+    10,
+    `${josa(n(top), "이", "가")} ${l.asked}번 중 ${total[top]}번 불려 앞섰다`,
+    `${l.asked}번 중 ${total[top]}번`,
+  );
+  return out.sort((p, r) => r.score - p.score);
+}
+
 export function postText(m: Match, origin: string, episode = 1): { title: string; desc: string } {
+  if (m.solo) return soloText(m, origin, episode);
   const t = m.topic,
     name = t.title,
     tag = name.replace(/[^0-9a-z가-힣]/gi, ""),
@@ -474,6 +586,36 @@ export function postText(m: Match, origin: string, episode = 1): { title: string
         `만든 곳: ${origin}/t/${t.key}`,
         "",
         `#${tag} #GenRank`,
+      ].join("\n"),
+    ),
+  };
+}
+/** 질문 뒤에 말을 이을 때: 물음표로 끝나면 그대로, 아니면 쉼표 */
+export const asked = (s: string) => s.replace(/[.]$/, "") + (/[?!]$/.test(s) ? "" : ",");
+function soloText(m: Match, origin: string, episode: number): { title: string; desc: string } {
+  const t = m.topic,
+    l = m.legs[0]!,
+    plain = (s: string) => s.replace(/[<>]/g, ""),
+    order = m.run.map((_, i) => i).sort((a, b) => m.total[b]! - m.total[a]! || m.run[a]!.rank - m.run[b]!.rank);
+  return {
+    title: plain(
+      `${asked(l.text)} AI ${count(t.ais.length)}에게 ${l.asked}번 물었다${episode > 1 ? ` ${episode}화` : ""} #shorts`,
+    ),
+    desc: plain(
+      [
+        `${facts(m)[0]!.text}.`,
+        "",
+        `“${l.text}”에 불린 횟수(${day(t.from)} 주부터 ${day(t.to)} 주까지)`,
+        ...order.map((i) => `· ${m.run[i]!.name} ${m.total[i]}번`),
+        "",
+        `${t.name} GenRank.com 순위(${day(t.week)} 에디션)`,
+        ...byRank(m.run).map((r) => `${r.rank}위 ${r.name}`),
+        "",
+        "콩주머니 하나는 AI의 답 하나에 그 이름이 나왔다는 뜻입니다. 품질이나 판매 순위가 아닙니다.",
+        `출처: GenRank.com https://www.genrank.com/ko-kr/q/${encodeURIComponent(l.slug)}`,
+        `만든 곳: ${origin}/q/${encodeURIComponent(l.slug)}`,
+        "",
+        `#${t.title.replace(/[^0-9a-z가-힣]/gi, "")} #GenRank`,
       ].join("\n"),
     ),
   };

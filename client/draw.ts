@@ -490,7 +490,9 @@ function board(c: C, m: Match, k: number, u: number, t: number) {
   c.roundRect(748, 84, 276, 90, 14);
   c.fill();
   c.stroke();
-  text(c, `질문 ${k + 1}/${m.legs.length} · ${l.asked}번 물음`, 886, 116, 30, { max: 250 });
+  text(c, m.solo ? `${l.asked}번 물음` : `질문 ${k + 1}/${m.legs.length} · ${l.asked}번 물음`, 886, 116, 30, {
+    max: 250,
+  });
   c.fillStyle = CHALK;
   c.beginPath();
   c.roundRect(56, 146, 968, 210, 14);
@@ -823,10 +825,16 @@ function banner(c: C, m: Match, u: number, t: number) {
   c.beginPath();
   c.rect(x - 20, y, w + 40, h);
   c.clip();
-  text(c, `${m.topic.name} GenRank.com ${k.rank}위${k.rank === 1 ? "" : " · 이번 선수 중 최고"}`, W / 2, y + 66, 44, {
-    max: w - 70,
-  });
-  text(c, short(k.name, 14), W / 2, y + 180, 168, { fill: COLORS[0], max: w - 80 });
+  /* 종목 이름이 길면 두 줄로 나눠 적는다. 한 줄에 우겨 넣으면 폰에서 안 읽힌다 */
+  const head = `${m.topic.name}${m.solo ? " 전체 순위" : ""}`,
+    where = `GenRank.com ${k.rank}위${k.rank === 1 ? "" : " · 이번 선수 중 최고"}`;
+  c.font = `44px ${FONT}`;
+  const two = c.measureText(`${head} ${where}`).width > (w - 70) * 1.15;
+  if (two) {
+    text(c, head, W / 2, y + 52, 42, { max: w - 70 });
+    text(c, where, W / 2, y + 102, 42, { max: w - 70 });
+  } else text(c, `${head} ${where}`, W / 2, y + 66, 44, { max: w - 70 });
+  text(c, short(k.name, 14), W / 2, y + (two ? 202 : 180), two ? 140 : 168, { fill: COLORS[0], max: w - 80 });
   text(c, `${day(m.topic.week)} 에디션`, W / 2, y + 296, 42, { max: w - 70 });
   c.restore();
   c.fillStyle = "#9A6B3F";
@@ -997,8 +1005,26 @@ export function draw(c: C, m: Match, at: number) {
       c.translate(W / 2, 288);
       c.rotate(-0.025);
       c.scale(z, z);
-      text(c, m.topic.title, 0, -66, 128, { fill: GOLD, line: INK, w: 32, max: 960 });
-      text(c, "1위 결정전", 0, 66, 140, { fill: CHALK, line: INK, w: 36, max: 960 });
+      if (m.solo) {
+        /* 질문이 곧 제목이다. 두 줄에 들어가는 제일 큰 글씨로 */
+        const s =
+            [124, 112, 100, 88, 78].find((z) => {
+              const l = lines(c, m.legs[0]!.text, z, 940);
+              return Math.max(...l.map((x) => c.measureText(x).width)) <= 940;
+            }) ?? 70,
+          l = lines(c, m.legs[0]!.text, s, 940);
+        l.forEach((x, i) =>
+          text(c, x, 0, (i - (l.length - 1) / 2) * s * 1.12, s, {
+            fill: i ? CHALK : GOLD,
+            line: INK,
+            w: s * 0.26,
+            max: 960,
+          }),
+        );
+      } else {
+        text(c, m.topic.title, 0, -66, 128, { fill: GOLD, line: INK, w: 32, max: 960 });
+        text(c, "1위 결정전", 0, 66, 140, { fill: CHALK, line: INK, w: 36, max: 960 });
+      }
       c.restore();
       if (t < go) {
         shout(c, `AI ${count(m.topic.ais.length)}에게 ${m.asked}번 물었다`, 1, CHALK, 1446, 62);
@@ -1041,7 +1067,13 @@ export function draw(c: C, m: Match, at: number) {
       }
       shout(
         c,
-        m.twist ? "많이 불렸다고 1위는 아니다" : "공식 순위는 박 속에",
+        m.twist
+          ? m.run[m.champion]!.rank === 1
+            ? "많이 불렸다고 1위는 아니다"
+            : "발표된 순위는 또 다르다"
+          : m.solo
+            ? "전체 순위는 박 속에"
+            : "공식 순위는 박 속에",
         (q - 0.12) * 1.4,
         m.twist ? GOLD : CHALK,
       );

@@ -1,9 +1,24 @@
 /** 서버가 그리는 화면들. 자바스크립트 없이도 글·순위·근거·링크가 모두 보인다 */
-import { byRank, day, facts, josa, lineup, makeMatch, postText, short, type Match, type Topic } from "./plan.ts";
+import {
+  asked,
+  byRank,
+  count,
+  day,
+  facts,
+  josa,
+  lineup,
+  makeMatch,
+  postText,
+  short,
+  solos,
+  type Ask,
+  type Match,
+  type Topic,
+} from "./plan.ts";
 import { API_DOCS, LINE, NAME, REPO, SHOW } from "./site.ts";
 import { weekStart, type Card, type Index } from "./store.ts";
 import { GROUPS, TOPICS } from "./topics.ts";
-import { about, edition, esc, evidence, link, out, ranking } from "./view.ts";
+import { about, edition, esc, evidence, link, out, ranking, throws } from "./view.ts";
 
 const DAY = 86_400_000;
 const icon = (d: string) =>
@@ -74,7 +89,7 @@ function staleNote(week: string, now: number): string {
 /** 미리 보기와 저장 단추. 움직이는 부분은 client/app.ts 가 맡는다 */
 function stage(m: Match, picks: string, now: number, origin: string): string {
   const name = m.title;
-  return `<div class="stage" data-stage data-run="${esc(m.run.map((r) => r.slug).join(","))}">
+  return `<div class="stage" data-stage data-run="${esc(m.run.map((r) => r.slug).join(","))}"${m.solo ? ` data-solo="${esc(m.solo)}"` : ""}>
 <div class="screen"><canvas width="720" height="1280" role="img" aria-label="${esc(name)} 미리 보기: ${esc(m.run.map((r) => r.name).join(", "))}"></canvas><p class="wait" data-wait>운동장에 줄 긋는 중</p><button class="tap" type="button" data-play aria-label="멈춤"></button></div>
 <div class="bar"><input type="range" min="0" max="1000" value="0" step="1" data-seek aria-label="영상 위치"><button type="button" class="small" data-sound aria-pressed="false">${ICONS.sound}<span>소리 켜기</span></button></div>
 <button type="button" class="go" data-save>${ICONS.save}<span>이 영상 저장하기</span></button>
@@ -294,6 +309,57 @@ ${
   );
 }
 
+/** 질문 한 줄: 질문, 이야깃거리, 선수들이 온 자리 */
+const askRow = (t: Topic, q: Ask, no: number) => {
+  const m = makeMatch(t, undefined, q.slug)!,
+    last = m.at.at(-1)!;
+  return `<li><a href="${link.solo(q.slug)}"><span class="lane-no" aria-hidden="true">${no}</span><span class="lane-name ask-name">${esc(q.text)}</span><span class="lane-fact">${esc(facts(m)[0]!.text)}</span><span class="lane-run" aria-hidden="true">${m.run.map((_, i) => `<i class="c${i}" style="--at:${Math.round(last[i]! * 1000) / 1000}"></i>`).join("")}</span></a></li>`;
+};
+
+/** 질문 하나의 화면: 그 질문에 AI 들이 누구를 불렀나, 그리고 그 질문만으로 달리는 짧은 영상 */
+export function soloPage(o: { slug: string; topic: Topic; index: Index; origin: string; now: number }): string {
+  const { slug, topic: t, index, origin, now } = o,
+    m = makeMatch(t, undefined, slug)!,
+    l = m.legs[0]!,
+    q = t.asks.find((x) => x.slug === slug)!,
+    f = facts(m),
+    rest = solos(t).filter((x) => x.slug !== slug),
+    outside = q.top.filter((x) => !m.run.some((r) => r.slug === x.slug));
+  return page(
+    {
+      title: `${asked(q.text)} AI ${count(t.ais.length)}에게 물었더니 | ${NAME}`,
+      path: link.solo(slug),
+      image: `/og/${t.key}.jpg`,
+      origin,
+      weeks: index,
+      desc: `${f[0]!.text}. ${m.run.map((r, i) => `${r.name} ${m.total[i]}번`).join(", ")}. ${Math.round(m.time.total)}초 세로 영상으로 저장하세요. ${day(t.week)} 에디션, 출처 GenRank.com.`,
+      ld: {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: NAME, item: origin },
+          { "@type": "ListItem", position: 2, name: `${t.title} ${SHOW}`, item: origin + link.topic(t.key) },
+          { "@type": "ListItem", position: 3, name: q.text, item: origin + link.solo(slug) },
+        ],
+      },
+    },
+    `<section class="hero one">
+<div class="pitch"><p class="crumb"><a href="/#topics">종목</a> <a href="${link.topic(t.key)}">${esc(t.title)}</a></p><h1 class="asked">“${esc(q.text)}”</h1>
+<p class="fact" data-fact>${esc(f[0]!.text)}.</p>
+<p class="src">${out(link.question(slug), `GenRank.com 답변 원본 · ${edition(t.week)}`)}</p>${staleNote(t.week, now)}</div>
+${stage(m, `<a class="small wide" href="${link.topic(t.key)}">${esc(t.title)} 질문을 모두 합친 경기</a>`, now, origin)}
+<div class="side">${words(m, origin)}</div>
+</section>
+<section class="record" aria-labelledby="record-h"><h2 id="record-h">콩주머니를 던진 AI</h2>
+<p class="when">${day(t.from).slice(6)} 주부터 ${day(t.to).slice(6)} 주까지 ${l.asked}번 물음 · ${out(link.question(slug), "답변 원본")}</p>
+${throws(m)}
+${outside.length ? `<p class="note">이 질문에 많이 불렸지만 ${esc(t.name)} 순위 여덟 안에 없거나 이번에 안 뛴 이름: ${outside.map((x) => `${out(link.entity(x.slug), x.name)} ${x.calls}번`).join(", ")}</p>` : ""}
+<p class="how">${about(m)}</p></section>
+<section class="official" aria-label="공식 순위">${ranking(t)}</section>
+${rest.length ? `<section class="topics next" aria-labelledby="next-h"><h2 id="next-h">${esc(t.title)}, 다른 질문으로 달리기</h2><ol class="lanes">${rest.map((x, i) => askRow(t, x, i + 1)).join("")}</ol></section>` : ""}`,
+  );
+}
+
 /** 이름 하나의 화면: 어떤 질문에서 불리고, 어떤 질문에서는 안 불리나 */
 export function runnerPage(o: { slug: string; topics: Topic[]; index: Index; origin: string; now: number }): string {
   const t = o.topics[0]!,
@@ -305,7 +371,8 @@ export function runnerPage(o: { slug: string; topics: Topic[]; index: Index; ori
   const rows = o.topics
       .flatMap((x) => {
         const i = x.runners.findIndex((y) => y.slug === o.slug);
-        return x.asks.map((q) => ({ x, q, calls: q.calls[i]!.reduce((a, b) => a + b, 0) }));
+        const own = new Set(solos(x).map((q) => q.slug));
+        return x.asks.map((q) => ({ x, q, own: own.has(q.slug), calls: q.calls[i]!.reduce((a, b) => a + b, 0) }));
       })
       .sort((a, b) => b.calls / b.q.asked - a.calls / a.q.asked),
     top = rows[0]!,
@@ -332,10 +399,11 @@ export function runnerPage(o: { slug: string; topics: Topic[]; index: Index; ori
         return `${esc(x.name)} ${y.rank}위 · ${out(link.entity(o.slug), `GenRank.com ${edition(x.week)}`)}`;
       })
       .join("<br>")}</p>${staleNote(t.week, o.now)}</div>
-${stage(m, `<p class="with">순위가 가까운 ${esc(rivals.map((x) => short(x.name)).join(", "))}와 함께 달립니다.</p><a class="small wide" href="${link.topic(t.key)}?r=${m.run.map((x) => encodeURIComponent(x.slug)).join(",")}#pick">선수 바꾸고 올릴 글 받기</a>`, o.now, o.origin)}
+${stage(m, `<p class="with">순위가 가까운 ${esc(rivals.map((x) => short(x.name)).join(", "))}와 함께 달립니다.</p><a class="small wide" href="${link.topic(t.key)}?r=${m.run.map((x) => encodeURIComponent(x.slug)).join(",")}#pick">선수 바꾸기</a>`, o.now, o.origin)}
+<div class="side">${words(m, o.origin)}</div>
 </section>
 <section class="record" aria-labelledby="record-h"><h2 id="record-h">${esc(name)}, 질문마다 불린 횟수</h2>
-<ul class="bars solo">${rows.map(({ q, calls }) => `<li style="--n:${q.asked}"><span class="who">${esc(q.text)}</span><span class="track" aria-hidden="true"><i class="c0" style="--v:${calls}"></i></span><b>${calls}번</b>${out(link.question(q.slug), `${q.asked}번 물음`)}</li>`).join("")}</ul></section>
+<ul class="bars solo">${rows.map(({ q, calls, own }) => `<li style="--n:${q.asked}">${own ? `<a class="who" href="${link.solo(q.slug)}">${esc(q.text)}</a>` : `<span class="who">${esc(q.text)}</span>`}<span class="track" aria-hidden="true"><i class="c0" style="--v:${calls}"></i></span><b>${calls}번</b>${out(link.question(q.slug), `${q.asked}번 물음`)}</li>`).join("")}</ul></section>
 ${o.topics.map((x) => `<section class="official" aria-label="${esc(x.name)} 공식 순위">${ranking(x, o.slug)}</section>`).join("\n")}`,
   );
 }
@@ -363,6 +431,7 @@ export function sitemap(origin: string, index: Index): string {
       .at(-1);
   if (week) seen.set("/", week);
   for (const c of index.cards) seen.set(link.topic(c.key), c.week);
+  for (const c of index.cards) for (const q of c.solos ?? []) seen.set(link.solo(q), c.week);
   for (const c of index.cards)
     for (const r of c.runners) if (!seen.has(link.runner(r.slug))) seen.set(link.runner(r.slug), c.week);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...seen].map(([p, w]) => `<url><loc>${esc(origin + p)}</loc><lastmod>${w}</lastmod></url>`).join("\n")}\n</urlset>\n`;

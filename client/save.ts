@@ -27,26 +27,36 @@ const breathe = () =>
     c.port2.postMessage(0);
   });
 
-async function videoSetting(): Promise<VideoEncoderConfig | null> {
-  if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") return null;
-  for (const hardwareAcceleration of ["no-preference", "prefer-software"] as const)
-    for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.42e028"]) {
-      const c: VideoEncoderConfig = {
-        codec,
-        width: W,
-        height: H,
-        framerate: FPS,
-        bitrate: 8_000_000,
-        hardwareAcceleration,
-        avc: { format: "avc" },
-      };
-      try {
-        if ((await VideoEncoder.isConfigSupported(c)).supported) return c;
-      } catch {
-        /* 다음 것 */
-      }
+type Video = VideoEncoderConfig & { kind: "avc" | "vp9" };
+/**
+ * 이 기기가 된다고 답한 설정을 좋은 것부터. 된다고 해 놓고 못 하는 기기가 있어서 하나만 고르지 않는다.
+ * 안드로이드 크롬에는 세로 1080p H.264 를 못 굽는 것이 있다. 그때는 같은 크기의 VP9, 그다음은 720p H.264 로 내려간다.
+ */
+async function videoSettings(): Promise<Video[]> {
+  if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") return [];
+  const out: Video[] = [];
+  const ask = async (kind: Video["kind"], codec: string, size: number, how: HardwareAcceleration) => {
+    const c: VideoEncoderConfig = {
+      codec,
+      width: W * size,
+      height: H * size,
+      framerate: FPS,
+      bitrate: size === 1 ? 8_000_000 : 5_000_000,
+      hardwareAcceleration: how,
+      ...(kind === "avc" ? { avc: { format: "avc" } } : { latencyMode: "realtime" }),
+    };
+    try {
+      if ((await VideoEncoder.isConfigSupported(c)).supported) out.push({ ...c, kind });
+    } catch {
+      /* 다음 것 */
     }
-  return null;
+  };
+  for (const how of ["no-preference", "prefer-software"] as const)
+    for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.42e028"])
+      if (!out.some((x) => x.hardwareAcceleration === how)) await ask("avc", codec, 1, how);
+  await ask("vp9", "vp09.00.40.08", 1, "no-preference");
+  await ask("avc", "avc1.42e01f", 2 / 3, "no-preference");
+  return out;
 }
 async function audioSetting(): Promise<(AudioEncoderConfig & { kind: "aac" | "opus" }) | null> {
   if (typeof AudioEncoder === "undefined") return null;
@@ -71,7 +81,7 @@ async function audioSetting(): Promise<(AudioEncoderConfig & { kind: "aac" | "op
  */
 async function encode(
   m: Match,
-  video: VideoEncoderConfig,
+  { kind, ...video }: Video,
   audio: AudioEncoderConfig & { kind: "aac" | "opus" },
   lanes: number,
   on: Progress,
@@ -80,7 +90,7 @@ async function encode(
   const muxer = new Muxer({
     target: new ArrayBufferTarget(),
     fastStart: "in-memory",
-    video: { codec: "avc", width: W, height: H, frameRate: FPS },
+    video: { codec: kind, width: video.width, height: video.height, frameRate: FPS },
     audio: { codec: audio.kind, numberOfChannels: 2, sampleRate: RATE },
   });
   let broke: unknown,
@@ -112,11 +122,12 @@ async function encode(
   const made = soundOf(m);
   made.catch(() => {});
   const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = video.width;
+  canvas.height = video.height;
   const c = canvas.getContext("2d", { alpha: false })!,
     frames = Math.round(m.time.total * FPS),
     settings = new Set<string>();
+  c.scale(video.width / W, video.height / H);
   const crew = Array.from({ length: lanes }, (_, k) => {
     const from = Math.round((k * frames) / lanes),
       to = Math.round(((k + 1) * frames) / lanes),
@@ -276,15 +287,14 @@ export async function save(m: Match, on: Progress, stop: AbortSignal, slow: () =
   await new Promise((go) => setTimeout(go, 60));
   stop.throwIfAborted();
   try {
-    const video = await videoSetting(),
+    const videos = await videoSettings(),
       audio = await audioSetting();
-    if (video && audio) {
-      /* 폰은 메모리가 빠듯해 하나로, 컴퓨터는 둘로 나눠 굽는다. 된다고 해 놓고 못 하는 기기가 있어서 갈수록 순한 길로 내려간다 */
-      const wide = !matchMedia("(pointer: coarse)").matches && (navigator.hardwareConcurrency ?? 1) >= 4,
-        soft: VideoEncoderConfig = { ...video, codec: "avc1.42e028", hardwareAcceleration: "prefer-software" };
-      for (const [setting, lanes] of [...(wide ? [[video, 2] as const] : []), [video, 1] as const, [soft, 1] as const])
+    if (videos[0] && audio) {
+      /* 폰은 메모리가 빠듯해 하나로, 컴퓨터는 둘로 나눠 굽는다 */
+      const wide = !matchMedia("(pointer: coarse)").matches && (navigator.hardwareConcurrency ?? 1) >= 4;
+      for (const [video, lanes] of [...(wide ? [[videos[0], 2] as const] : []), ...videos.map((v) => [v, 1] as const)])
         try {
-          return await encode(m, setting, audio, lanes, on, stop);
+          return await encode(m, video, audio, lanes, on, stop);
         } catch (e) {
           if (stop.aborted) throw e;
         }

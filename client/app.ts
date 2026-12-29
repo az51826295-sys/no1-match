@@ -19,7 +19,10 @@ const label = (b: Element | null, text: string) => {
   if (s) s.textContent = text;
 };
 const fileName = (m: Match, ext: string) =>
-  `${m.topic.title.replace(/[^0-9a-z가-힣]+/gi, "-")}-1위-결정전-${m.topic.week}.${ext}`;
+  `${(m.solo ? m.legs[0]!.text : `${m.topic.title} ${SHOW}`).replace(/[^0-9a-z가-힣]+/gi, "-").replace(/^-|-$/g, "")}-${m.topic.week}.${ext}`;
+/** 연재 목록에 적는 자리: 종목은 종목 이름표로, 질문 하나짜리는 q/질문 으로 */
+const place = (m: Match) => (m.solo ? `q/${m.solo}` : m.topic.key);
+const title = (m: Match) => (m.solo ? m.legs[0]!.text : `${m.topic.title} ${SHOW}`);
 const phone = matchMedia("(pointer: coarse)").matches;
 
 /** 캔버스에 쓰는 글꼴. 늦으면 기다리지 않고 기본 글꼴로 시작했다가, 오면 바뀐다 */
@@ -43,8 +46,9 @@ async function start() {
     canvas = $<HTMLCanvasElement>("[data-stage] canvas");
   if (!node || !canvas) return;
   const topic = JSON.parse(node.textContent!) as Topic,
-    picks = $("[data-pick]");
-  let m = makeMatch(topic, $("[data-stage]")!.dataset.run!.split(","))!,
+    picks = $("[data-pick]"),
+    at = $("[data-stage]")!.dataset;
+  let m = makeMatch(topic, at.run!.split(","), at.solo)!,
     made: { file: File; url: string } | null = null,
     job: AbortController | null = null;
   if (!m) return;
@@ -85,7 +89,7 @@ async function start() {
     link = $<HTMLAnchorElement>("[data-file]")!,
     idle = $("[data-say]")!.textContent!;
   const texts = () => {
-    const w = postText(m, location.origin, episode(topic.key, topic.week)),
+    const w = postText(m, location.origin, episode(place(m), topic.week)),
       t = $<HTMLTextAreaElement>("[data-title]"),
       d = $<HTMLTextAreaElement>("[data-desc]");
     if (t) t.value = w.title;
@@ -142,7 +146,7 @@ async function start() {
       if (mine.signal.aborted) throw mine.signal.reason;
       const file = new File([r.blob], fileName(m, r.ext), { type: r.blob.type });
       made = { file, url: download(r.blob, fileName(m, r.ext)) };
-      const n = keep(topic.key, topic.title, topic.week);
+      const n = keep(place(m), title(m), topic.week, topic.key);
       texts();
       void series();
       link.href = made.url;
@@ -178,17 +182,25 @@ async function start() {
   };
   for (const b of all<HTMLButtonElement>("[data-copy]"))
     b.onclick = async () => {
-      const box = $<HTMLTextAreaElement>(b.dataset.copy === "title" ? "[data-title]" : "[data-desc]")!,
+      const { title, desc } = texts(),
+        text = b.dataset.copy === "title" ? title : desc,
         was = $("span", b)!.textContent!;
       let ok = true;
       try {
-        await navigator.clipboard.writeText(box.value);
+        await navigator.clipboard.writeText(text);
       } catch {
-        box.focus();
+        /* 클립보드를 막은 브라우저: 글상자를 잠깐 놓고 골라서 복사한다. 홈에는 글상자가 따로 없다 */
+        const box = document.createElement("textarea");
+        box.value = text;
+        box.readOnly = true;
+        box.style.cssText = "position:fixed;top:0;opacity:0";
+        document.body.append(box);
         box.select();
         ok = document.execCommand("copy");
+        box.remove();
+        b.focus();
       }
-      label(b, ok ? "복사했습니다" : "길게 눌러 복사해 주세요");
+      label(b, ok ? "복사했습니다" : "복사가 막혀 있습니다");
       setTimeout(() => label(b, was), 1800);
     };
 
@@ -245,13 +257,16 @@ async function start() {
   }
 }
 
+const href = (k: string) => (k.startsWith("q/") ? `/q/${encodeURIComponent(k.slice(2))}` : `/t/${k}`);
+
 /** 홈의 내 연재: 새 에디션이 나온 종목을 모아 한꺼번에 만든다 */
 async function series() {
   const box = $("[data-series]"),
     mine = read(),
     keys = Object.keys(mine),
     weeks = new Map(($("[data-weeks]")?.dataset.weeks ?? "").split(",").map((x) => x.split(":") as [string, string])),
-    due = keys.filter((k) => weeks.has(k) && !mine[k]!.weeks.includes(weeks.get(k)!)),
+    week = (k: string) => weeks.get(mine[k]!.of ?? k),
+    due = keys.filter((k) => week(k) && !mine[k]!.weeks.includes(week(k)!)),
     dot = $("[data-new]");
   if (dot) {
     dot.hidden = !due.length;
@@ -263,7 +278,7 @@ async function series() {
     .map((k) => {
       const s = mine[k]!,
         ready = due.includes(k);
-      return `<li data-show="${esc(k)}"><a href="/t/${esc(k)}">${esc(s.name)} ${SHOW}</a><span>${ready ? `<b>${s.weeks.length + 1}화 나올 차례</b>` : `${s.weeks.length}화까지 저장함`}</span><button type="button" class="x" data-drop="${esc(k)}" aria-label="${esc(s.name)} 연재 그만두기">그만</button></li>`;
+      return `<li data-show="${esc(k)}"><a href="${esc(href(k))}">${esc(s.of ? s.name : `${s.name} ${SHOW}`)}</a><span>${ready ? `<b>${s.weeks.length + 1}화 나올 차례</b>` : `${s.weeks.length}화까지 저장함`}</span><button type="button" class="x" data-drop="${esc(k)}" aria-label="${esc(s.name)} 연재 그만두기">그만</button></li>`;
     })
     .join(
       "",
@@ -286,17 +301,23 @@ async function series() {
     const tell = (s: string) => {
       $("[data-batch-say]", box)!.textContent = s;
     };
-    let done = 0;
+    let done = 0,
+      missed = 0;
     await font();
     try {
       for (const k of due) {
         const doc = new DOMParser().parseFromString(
-            await (await fetch(`/t/${k}`, { signal: stop.signal })).text(),
+            await (await fetch(href(k), { signal: stop.signal })).text(),
             "text/html",
           ),
-          t = JSON.parse(doc.querySelector("#topic")!.textContent!) as Topic,
-          m = makeMatch(t);
-        if (!m) continue;
+          /* 새 에디션에서 빠진 질문은 건너뛴다 */
+          found = doc.querySelector("#topic")?.textContent,
+          t = found ? (JSON.parse(found) as Topic) : null,
+          m = t && makeMatch(t, undefined, doc.querySelector<HTMLElement>("[data-stage]")?.dataset.solo);
+        if (!m) {
+          missed++;
+          continue;
+        }
         const r = await save(
           m,
           (p) => {
@@ -309,11 +330,11 @@ async function series() {
           () => {},
         );
         download(r.blob, fileName(m, r.ext));
-        keep(k, t.title, t.week);
+        keep(k, title(m), m.topic.week, m.topic.key);
         done++;
         tell(`${done}편 저장했습니다. 제목과 설명은 종목 화면에서 복사할 수 있습니다.`);
       }
-      const text = `${done}편 모두 저장했습니다. 제목과 설명은 종목 화면에서 복사할 수 있습니다.`;
+      const text = `${done}편 모두 저장했습니다. 제목과 설명은 종목 화면에서 복사할 수 있습니다.${missed ? ` 이번 에디션에서 빠진 질문 ${missed}개는 건너뛰었습니다.` : ""}`;
       await series();
       $("[data-batch-say]")!.textContent = text;
     } catch {

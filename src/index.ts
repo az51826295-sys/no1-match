@@ -1,7 +1,7 @@
 /** 길 안내. 화면은 pages.ts, 기록은 store.ts 가 맡는다. GenRank.com 은 크론만 부르고, 방문자가 와도 부르지 않는다 */
-import { calendar, home, oops, runnerPage, sitemap, todays, topicPage } from "./pages.ts";
+import { calendar, home, oops, runnerPage, sitemap, soloPage, todays, topicPage } from "./pages.ts";
 import { readIndex, readTopic, refresh } from "./store.ts";
-import type { Topic } from "./plan.ts";
+import { solos, type Topic } from "./plan.ts";
 
 export type Env = {
   DATA: KVNamespace;
@@ -79,6 +79,11 @@ async function answer(req: Request, env: Env): Promise<Response> {
       topic = t ? await readTopic(env.DATA, t) : null;
     if (topic)
       return html(topicPage({ topic, index, origin, now, picked: url.searchParams.get("r")?.split(",").slice(0, 8) }));
+    const ask = /^\/q\/([^/]+)$/.exec(path)?.[1],
+      owner = ask ? index.cards.find((c) => c.solos?.includes(ask)) : undefined,
+      about = owner ? await readTopic(env.DATA, owner.key) : null;
+    if (ask && about && solos(about).some((q) => q.slug === ask))
+      return html(soloPage({ slug: ask, topic: about, index, origin, now }));
     const slug = /^\/r\/([^/]+)$/.exec(path)?.[1],
       keys = slug ? index.cards.filter((c) => c.runners.some((r) => r.slug === slug)).map((c) => c.key) : [];
     if (slug && keys.length) {
