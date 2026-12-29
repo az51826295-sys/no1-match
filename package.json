@@ -1,0 +1,30 @@
+{
+  "name": "no1-match",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "AI가 부른 이름만큼 달리는 운동회. GenRank.com API로 매주 쇼츠 한 편을 만든다",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc -p . && tsc -p tsconfig.worker.json",
+    "dev": "wrangler dev",
+    "test": "tsx test/plan.test.ts && tsx test/store.test.ts",
+    "deploy": "wrangler deploy",
+    "key": "node scripts/key.mjs",
+    "og": "node scripts/og.mjs"
+  },
+  "dependencies": {
+    "mp4-muxer": "^5.2.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "@fontsource/black-han-sans": "^5.1.0",
+    "esbuild": "^0.25.0",
+    "prettier": "^3.10.3",
+    "puppeteer-core": "^24.43.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "wrangler": "^4.0.0"
+  }
+}

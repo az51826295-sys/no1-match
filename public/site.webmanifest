@@ -1,0 +1,1 @@
+{ "name": "박 터지는 1위", "short_name": "1위 결정전", "lang": "ko", "start_url": "/", "display": "standalone", "background_color": "#FFF8E8", "theme_color": "#A9D3E6", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }, { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }] }

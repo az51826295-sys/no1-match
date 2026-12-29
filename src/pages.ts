@@ -1,0 +1,369 @@
+/** 서버가 그리는 화면들. 자바스크립트 없이도 글·순위·근거·링크가 모두 보인다 */
+import { byRank, day, facts, josa, lineup, makeMatch, postText, short, type Match, type Topic } from "./plan.ts";
+import { API_DOCS, LINE, NAME, REPO, SHOW } from "./site.ts";
+import { weekStart, type Card, type Index } from "./store.ts";
+import { GROUPS, TOPICS } from "./topics.ts";
+import { about, edition, esc, evidence, link, out, ranking } from "./view.ts";
+
+const DAY = 86_400_000;
+const icon = (d: string) =>
+  `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICONS = {
+  save: icon('<path d="M12 4v11m0 0 5-5m-5 5-5-5M5 20h14"/>'),
+  send: icon('<path d="M12 15V4m0 0L8 8m4-4 4 4M6 12H5v8h14v-8h-1"/>'),
+  copy: icon('<path d="M9 9h10v11H9zM15 9V4H5v11h4"/>'),
+  sound: icon('<path d="M5 9.5v5h3.5L13 18V6L8.500 9.500zM16.500 9a4.500 4.500 0 0 1 0 6"/>'),
+};
+/** 이름표에 붙는 박. 영상 속 박과 같은 그림이다 */
+const GOURD =
+  '<svg class="gourd" viewBox="0 0 40 44" width="34" height="38" aria-hidden="true"><path d="M20 0v6" stroke="#23201B" stroke-width="3"/><path d="M20 6a17 17 0 0 0 0 34z" fill="#1F63B5"/><path d="M20 6a17 17 0 0 1 0 34z" fill="#D23528"/><path d="M20 6a17 17 0 0 1 0 34 17 17 0 0 1 0-34zm0 0v34" fill="none" stroke="#23201B" stroke-width="3"/></svg>';
+
+type Head = {
+  title: string;
+  desc: string;
+  path: string;
+  image?: string;
+  origin: string;
+  ld?: object;
+  index?: boolean;
+  /** 종목마다 지금 보여 주는 에디션. 내 연재에서 다음 화가 나왔는지 볼 때 쓴다 */ weeks?: Index;
+};
+function page(h: Head, body: string): string {
+  const url = h.origin + h.path,
+    image = `${h.origin}${h.image ?? "/og/home.jpg"}`;
+  return `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${esc(h.title)}</title>
+<meta name="description" content="${esc(h.desc)}">
+<link rel="canonical" href="${esc(url)}">${h.index === false ? '\n<meta name="robots" content="noindex">' : ""}
+<meta property="og:type" content="website"><meta property="og:site_name" content="${esc(NAME)}"><meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="${esc(h.title)}"><meta property="og:description" content="${esc(h.desc)}">
+<meta property="og:url" content="${esc(url)}"><meta property="og:image" content="${esc(image)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#A9D3E6">
+<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="manifest" href="/site.webmanifest">
+<link rel="preload" href="/fonts/black-han-sans-ko.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" type="module"></script>${h.ld ? `\n<script type="application/ld+json">${JSON.stringify(h.ld).replace(/</g, "\\u003c")}</script>` : ""}
+</head>
+<body>
+<a class="skip" href="#main">본문으로</a>
+<header class="top"><a class="name" href="/">${GOURD}<span>${esc(NAME)}</span></a><nav aria-label="주 메뉴" data-weeks="${esc((h.weeks?.cards ?? []).map((c) => `${c.key}:${c.week}`).join(","))}"><a href="/#topics">종목</a><a href="/#series">내 연재<b data-new hidden></b></a></nav></header>
+<main id="main">
+${body}
+</main>
+<footer class="foot">
+<p><b>출처: ${out("https://www.genrank.com/ko-kr", "GenRank.com")}</b> · 순위와 질문별 기록은 ${out(API_DOCS, "GenRank.com API v2")}로 받습니다. AI가 답에서 부른 이름을 센 기록이며, 품질이나 판매 순위가 아닙니다. GenRank.com이 이 영상이나 이름을 추천한다는 뜻도 아닙니다.</p>
+<p>저장한 종목은 이 브라우저에만 적습니다. 영상도 이 기기 안에서 만들고 어디로도 보내지 않습니다.${REPO ? ` · ${out(REPO, "소스 코드")}` : ""}</p>
+</footer>
+</body>
+</html>`;
+}
+const json = (x: unknown) => JSON.stringify(x).replace(/</g, "\\u003c");
+
+/** 새 에디션이 나올 때가 지났는데 아직 못 받았으면 그렇다고 적는다 */
+function staleNote(week: string, now: number): string {
+  const late = now - (weekStart(week) + 8 * DAY);
+  if (late < 0) return "";
+  return `<p class="warn" role="note">새 에디션을 아직 받지 못했습니다. 아래는 ${day(week)} 에디션 기록입니다.</p>`;
+}
+
+/** 미리 보기와 저장 단추. 움직이는 부분은 client/app.ts 가 맡는다 */
+function stage(m: Match, picks: string, now: number, origin: string): string {
+  const name = m.title;
+  return `<div class="stage" data-stage data-run="${esc(m.run.map((r) => r.slug).join(","))}">
+<div class="screen"><canvas width="720" height="1280" role="img" aria-label="${esc(name)} 미리 보기: ${esc(m.run.map((r) => r.name).join(", "))}"></canvas><p class="wait" data-wait>운동장에 줄 긋는 중</p><button class="tap" type="button" data-play aria-label="멈춤"></button></div>
+<div class="bar"><input type="range" min="0" max="1000" value="0" step="1" data-seek aria-label="영상 위치"><button type="button" class="small" data-sound aria-pressed="false">${ICONS.sound}<span>소리 켜기</span></button></div>
+<button type="button" class="go" data-save>${ICONS.save}<span>이 영상 저장하기</span></button>
+<p class="say" data-say role="status" aria-live="polite">세로 1080×1920 · ${Math.round(m.time.total)}초 · 소리까지 들어간 파일</p>
+<div class="after" data-after hidden>
+<button type="button" class="go second" data-send>${ICONS.send}<span>유튜브 앱으로 보내기</span></button>
+<a class="go second" href="https://www.youtube.com/upload" target="_blank" rel="noopener" data-upload>유튜브 올리기 화면 열기</a>
+<button type="button" class="small" data-copy="title">${ICONS.copy}<span>제목 복사</span></button><button type="button" class="small" data-copy="desc">${ICONS.copy}<span>설명 복사</span></button>
+<a class="small" data-file>파일 다시 받기</a><a class="small" href="${esc(remind(origin, now))}" target="_blank" rel="noopener">다음 화 알림 넣기</a>
+</div>
+${picks}
+</div>
+<noscript><p class="warn">영상은 자바스크립트를 켜야 만들 수 있습니다. 순위와 질문별 기록은 아래에서 그대로 볼 수 있습니다.</p></noscript>
+<script type="application/json" id="topic">${json(m.topic)}</script>`;
+}
+/** 올릴 때 붙여 넣는 제목과 설명 */
+function words(m: Match, origin: string): string {
+  const w = postText(m, origin);
+  return `<div class="words"><h2>올릴 때 붙일 글</h2>
+<label for="w-title">제목</label><div class="copy"><textarea id="w-title" rows="2" readonly data-title>${esc(w.title)}</textarea><button type="button" class="small" data-copy="title">${ICONS.copy}<span>제목 복사</span></button></div>
+<label for="w-desc">설명</label><div class="copy"><textarea id="w-desc" rows="7" readonly data-desc>${esc(w.desc)}</textarea><button type="button" class="small" data-copy="desc">${ICONS.copy}<span>설명 복사</span></button></div></div>`;
+}
+/** 트랙 한 줄: 종목 이름, 이번 주 사실, 네 선수가 온 자리 */
+const laneRow = (c: Card, no: number) =>
+  `<li><a href="${link.topic(c.key)}"><span class="lane-no" aria-hidden="true">${no}</span><span class="lane-name">${esc(c.title)}</span><span class="lane-fact">${esc(c.fact.text)}</span><span class="lane-run" aria-hidden="true">${c.run.map((r, i) => `<i class="c${i}" style="--at:${r.at}"></i>`).join("")}</span></a></li>`;
+
+const FRONT: readonly string[] = TOPICS.slice(0, 12);
+/** 오늘의 경기. 누구나 아는 앞쪽 종목 가운데 이야깃거리가 센 것들이 날마다 하나씩 돌아간다 */
+export function todays(index: Index, now: number): Card | undefined {
+  const best = [...index.cards]
+    .sort((a, b) => b.fact.score - a.fact.score || (a.key < b.key ? -1 : 1))
+    .filter((c) => FRONT.includes(c.key) && c.fact.score >= 380);
+  const list = best.length ? best : index.cards;
+  return list[Math.floor((now + 9 * 3_600_000) / DAY) % Math.max(1, list.length)];
+}
+
+export function home(o: { index: Index; topic: Topic; origin: string; now: number }): string {
+  const { index, topic, origin, now } = o,
+    m = makeMatch(topic)!,
+    cards = new Map(index.cards.map((c) => [c.key, c])),
+    newest = index.cards
+      .map((c) => c.week)
+      .sort()
+      .at(-1)!,
+    mixed = index.cards.filter((c) => c.week !== newest).length;
+  const most = index.cards.filter((c) => c.most),
+    zero = index.cards.filter((c) => c.zero),
+    hot = [...index.cards]
+      .filter((c) => c.key !== topic.key)
+      .sort((a, b) => b.fact.score - a.fact.score)
+      .slice(0, 3);
+  const f = facts(m)[0]!;
+  return page(
+    {
+      title: `${NAME} - 얼굴 없이 만드는 이번 주 쇼츠`,
+      path: "/",
+      origin,
+      weeks: index,
+      desc: `AI가 부른 이름만큼 달리는 운동회 영상. 이번 주 종목 ${index.cards.length}개에서 하나를 고르면 30초 세로 영상이 파일로 저장됩니다. ${day(newest)} 에디션, 출처 GenRank.com.`,
+      ld: {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        name: NAME,
+        url: origin,
+        applicationCategory: "MultimediaApplication",
+        operatingSystem: "Any",
+        inLanguage: "ko",
+        offers: { "@type": "Offer", price: "0", priceCurrency: "KRW" },
+        description: LINE,
+      },
+    },
+    `<section class="hero">
+<div class="pitch"><h1>얼굴도 목소리도 없이,<br>이번 주 쇼츠 한 편</h1>
+<p>AI가 부른 이름만큼 달리는 운동회 영상. 종목만 고르면 파일로 저장됩니다.</p></div>
+${stage(m, `<a class="small wide" href="${link.topic(topic.key)}#pick">선수 바꾸기</a>`, now, origin)}
+<div class="side"><p class="today"><b>오늘의 경기 · ${esc(m.title)}</b>${esc(f.text)}. ${out(link.category(topic.key), edition(topic.week))}</p>
+<ol class="lanes wide-only">${hot.map((c, i) => laneRow(c, i + 1)).join("")}</ol></div>
+</section>
+${staleNote(newest, now)}
+<section class="topics" id="topics" aria-labelledby="topics-h"><h2 id="topics-h">이번 주에 찍을 종목 ${index.cards.length}개</h2>
+<p class="when">${edition(newest)} · 매주 일요일에 새로 잽니다${mixed ? ` · ${mixed}개 종목은 새 기록을 받는 중` : ""}</p>
+${GROUPS.map((g) => {
+  const l = g.keys.flatMap((k) => cards.get(k) ?? []);
+  return l.length ? `<h3>${esc(g.name)}</h3><ol class="lanes">${l.map((c, i) => laneRow(c, i + 1)).join("")}</ol>` : "";
+}).join("\n")}
+</section>
+<section class="series" id="series" aria-labelledby="series-h"><h2 id="series-h">내 연재</h2>
+<div data-series><p>영상을 저장한 종목이 여기에 모입니다. 새 에디션이 나오면 같은 종목의 다음 화를 한꺼번에 만들 수 있습니다.</p></div>
+<p class="remind"><a class="small" href="${esc(remind(origin, now))}" target="_blank" rel="noopener">월요일 아침 알림 넣기</a><a class="small" href="/weekly.ics">다른 달력(.ics)</a></p></section>
+${
+  most.length
+    ? `<section class="found" aria-labelledby="found-h"><h2 id="found-h">종목 ${index.cards.length}개 가운데 ${most.length}개는<br>제일 많이 불린 이름이 1위가 아닙니다</h2>
+<p>GenRank.com 순위는 먼저 부른 이름일수록, 많이 쓰는 AI가 부를수록 점수를 더 줍니다. 그래서 횟수로는 이기고 순위로는 지는 이름이 나옵니다. 질문별 횟수를 더해 공식 순위 옆에 놓아야 보이는 일입니다.</p>
+<ul class="gap">${most.map((c) => `<li><a href="${link.topic(c.key)}">${esc(c.title)}</a><span><b>${esc(c.most!.name)}</b> ${c.most!.calls}번</span><span>1위 ${esc(c.most!.first)} ${c.most!.firstCalls}번</span>${out(link.category(c.key), day(c.week).slice(6))}</li>`).join("")}</ul>
+${
+  zero.length
+    ? `<p>1위인데 한 번도 안 불린 질문도 있습니다. ${zero
+        .slice(0, 3)
+        .map(
+          (c) =>
+            `<a href="${link.topic(c.key)}">${esc(c.zero!.name)}</a>에게는 “${esc(c.zero!.ask)}”가 그랬습니다(${c.zero!.asked}번 중 0번, ${out(link.question(c.zero!.slug), "답변 원본")}).`,
+        )
+        .join(" ")}</p>`
+    : ""
+}</section>`
+    : ""
+}
+<section class="rules" aria-labelledby="rules-h"><h2 id="rules-h">경기 규칙</h2>
+<dl><dt>콩주머니 하나</dt><dd>AI의 답 하나에 그 이름이 나왔다는 뜻입니다. 던지는 AI도, 개수도 기록 그대로입니다.</dd>
+<dt>달린 거리</dt><dd>최근 4주 동안 질문별로 불린 횟수를 더한 값입니다. 더하기는 저희가 했습니다.</dd>
+<dt>박이 터지면</dt><dd>GenRank.com이 발표한 순위가 그대로 내려옵니다. 많이 불렸다고 늘 1위는 아닙니다.</dd></dl></section>`,
+  );
+}
+
+/** 구글 캘린더에 매주 알림을 넣는 주소 */
+const remind = (origin: string, now: number) =>
+  `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: "TEMPLATE", text: `이번 주 ${SHOW} 올리기`, details: `${origin}/#series`, dates: `${stamp(nextMonday(now))}/${stamp(nextMonday(now) + 1_800_000)}`, recur: "RRULE:FREQ=WEEKLY;BYDAY=MO" })}`;
+const stamp = (t: number) => new Date(t).toISOString().replace(/[-:]|\.\d{3}/g, "");
+/** 다음 월요일 아침 9시(한국 시각) */
+export function nextMonday(now: number): number {
+  const k = new Date(now + 9 * 3_600_000),
+    add = (8 - k.getUTCDay()) % 7 || 7;
+  return Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate() + add, 0, 0, 0);
+}
+export function calendar(origin: string, now: number): string {
+  const at = nextMonday(now);
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    `PRODID:-//no1-match//KO`,
+    "BEGIN:VEVENT",
+    `UID:weekly@${new URL(origin).host}`,
+    `DTSTAMP:${stamp(now)}`,
+    `DTSTART:${stamp(at)}`,
+    `DTEND:${stamp(at + 1_800_000)}`,
+    "RRULE:FREQ=WEEKLY;BYDAY=MO",
+    `SUMMARY:이번 주 ${SHOW} 올리기`,
+    `URL:${origin}/#series`,
+    `DESCRIPTION:${origin}/#series`,
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "DESCRIPTION:새 에디션이 나왔습니다",
+    "TRIGGER:PT0M",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+}
+
+const picker = (
+  m: Match,
+) => `<fieldset class="pick" id="pick" data-pick><legend>달릴 선수 <span>넷까지 · 새로 누르면 먼저 고른 선수가 빠집니다</span></legend>
+<div>${byRank(m.topic.runners)
+  .map((r) => {
+    const i = m.run.indexOf(r);
+    return `<label><input type="checkbox" name="r" value="${esc(r.slug)}"${i >= 0 ? " checked" : ""}><span${i >= 0 ? ` class="c${i}"` : ""}>${esc(r.name)}</span></label>`;
+  })
+  .join("")}</div>
+<button type="button" class="small" data-reset>순위대로 넷</button></fieldset>`;
+
+export function topicPage(o: { topic: Topic; index: Index; origin: string; now: number; picked?: string[] }): string {
+  const { topic: t, index, origin, now } = o,
+    m = makeMatch(t, o.picked) ?? makeMatch(t)!,
+    name = t.title,
+    all = facts(m),
+    group = GROUPS.find((g) => g.keys.some((k) => k === t.key));
+  const near = index.cards
+    .filter((c) => c.key !== t.key)
+    .sort(
+      (a, b) =>
+        Number(group?.keys.some((k) => k === b.key) ?? 0) - Number(group?.keys.some((k) => k === a.key) ?? 0) ||
+        b.fact.score - a.fact.score,
+    )
+    .slice(0, 4);
+  return page(
+    {
+      title: `${name} ${SHOW} - AI가 부른 ${name} 순위 영상 | ${NAME}`,
+      path: link.topic(t.key),
+      image: `/og/${t.key}.jpg`,
+      origin,
+      weeks: index,
+      desc: `${all[0]!.text}. ${lineup(t)
+        .map((r) => r.name)
+        .join(", ")}의 경기를 30초 세로 영상으로 저장하세요. ${day(t.week)} 에디션, 출처 GenRank.com.`,
+      ld: {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: NAME, item: origin },
+          { "@type": "ListItem", position: 2, name: `${name} ${SHOW}`, item: origin + link.topic(t.key) },
+        ],
+      },
+    },
+    `<section class="hero one">
+<div class="pitch"><p class="crumb"><a href="/#topics">종목 ${index.cards.length}개</a></p><h1>${esc(name)} ${SHOW}</h1>
+<p class="fact" data-fact>${esc(all[0]!.text)}.</p>
+<p class="src">${out(link.category(t.key), `GenRank.com ${edition(t.week)}`)}</p>${staleNote(t.week, now)}</div>
+${stage(m, picker(m), now, origin)}
+<div class="side">${words(m, origin)}</div>
+</section>
+<section class="record" aria-labelledby="record-h"><h2 id="record-h">질문마다 불린 횟수</h2>
+<p class="when">${day(t.from).slice(6)} 주부터 ${day(t.to).slice(6)} 주까지 · 막대 한 칸이 AI의 답 하나</p>
+<div data-evidence>${evidence(m)}</div>
+<p class="how" data-about>${about(m)}</p></section>
+<section class="official" aria-label="공식 순위">${ranking(t)}</section>
+${
+  all.length > 1
+    ? `<section class="more" aria-labelledby="more-h"><h2 id="more-h">이 경기의 다른 이야깃거리</h2><ul data-facts>${all
+        .slice(1, 5)
+        .filter((f) => f.kind !== "plain")
+        .map((f) => `<li>${esc(f.text)}.</li>`)
+        .join("")}</ul></section>`
+    : ""
+}
+<section class="topics next" aria-labelledby="next-h"><h2 id="next-h">다음 종목</h2><ol class="lanes">${near.map((c, i) => laneRow(c, i + 1)).join("")}</ol></section>`,
+  );
+}
+
+/** 이름 하나의 화면: 어떤 질문에서 불리고, 어떤 질문에서는 안 불리나 */
+export function runnerPage(o: { slug: string; topics: Topic[]; index: Index; origin: string; now: number }): string {
+  const t = o.topics[0]!,
+    r = t.runners.find((x) => x.slug === o.slug)!,
+    rivals = byRank(t.runners.filter((x) => x !== r))
+      .sort((a, b) => Math.abs(a.rank - r.rank) - Math.abs(b.rank - r.rank))
+      .slice(0, 3),
+    m = makeMatch(t, [r.slug, ...rivals.map((x) => x.slug)]) ?? makeMatch(t)!;
+  const rows = o.topics
+      .flatMap((x) => {
+        const i = x.runners.findIndex((y) => y.slug === o.slug);
+        return x.asks.map((q) => ({ x, q, calls: q.calls[i]!.reduce((a, b) => a + b, 0) }));
+      })
+      .sort((a, b) => b.calls / b.q.asked - a.calls / a.q.asked),
+    top = rows[0]!,
+    none = rows.filter((x) => !x.calls),
+    name = short(r.name, 14);
+  const line = top.calls
+    ? `${josa(name, "은", "는")} “${top.q.text}”에서 ${top.q.asked}번 중 ${top.calls}번 불렸고, 한 번도 안 불린 질문은 ${none.length ? `${none.length}개` : "없습니다"}${none.length ? "입니다" : ""}`
+    : `${josa(name, "은", "는")} 이번 에디션의 질문에서 한 번도 안 불렸습니다`;
+  return page(
+    {
+      title: `${name}, AI는 어떤 질문에서 부를까 - ${t.title} ${r.rank}위 | ${NAME}`,
+      path: link.runner(o.slug),
+      image: `/og/${t.key}.jpg`,
+      origin: o.origin,
+      weeks: o.index,
+      desc: `${line}. ${t.name} ${r.rank}위(${edition(t.week)}, 출처 GenRank.com). ${josa(name, "이", "가")} 달리는 영상도 저장하세요.`,
+    },
+    `<section class="hero one">
+<div class="pitch"><p class="crumb"><a href="/#topics">종목</a> <a href="${link.topic(t.key)}">${esc(t.title)}</a></p><h1>${esc(name)}</h1>${r.full === r.name ? "" : `<p class="full">${esc(r.full)}</p>`}
+<p class="fact">${esc(line)}.</p>
+<p class="src">${o.topics
+      .map((x) => {
+        const y = x.runners.find((z) => z.slug === o.slug)!;
+        return `${esc(x.name)} ${y.rank}위 · ${out(link.entity(o.slug), `GenRank.com ${edition(x.week)}`)}`;
+      })
+      .join("<br>")}</p>${staleNote(t.week, o.now)}</div>
+${stage(m, `<p class="with">순위가 가까운 ${esc(rivals.map((x) => short(x.name)).join(", "))}와 함께 달립니다.</p><a class="small wide" href="${link.topic(t.key)}?r=${m.run.map((x) => encodeURIComponent(x.slug)).join(",")}#pick">선수 바꾸고 올릴 글 받기</a>`, o.now, o.origin)}
+</section>
+<section class="record" aria-labelledby="record-h"><h2 id="record-h">${esc(name)}, 질문마다 불린 횟수</h2>
+<ul class="bars solo">${rows.map(({ q, calls }) => `<li style="--n:${q.asked}"><span class="who">${esc(q.text)}</span><span class="track" aria-hidden="true"><i class="c0" style="--v:${calls}"></i></span><b>${calls}번</b>${out(link.question(q.slug), `${q.asked}번 물음`)}</li>`).join("")}</ul></section>
+${o.topics.map((x) => `<section class="official" aria-label="${esc(x.name)} 공식 순위">${ranking(x, o.slug)}</section>`).join("\n")}`,
+  );
+}
+
+/** 못 찾았거나 아직 준비가 안 됐을 때. 갈 곳을 늘 같이 준다 */
+export function oops(o: { origin: string; path: string; title: string; text: string; index: Index }): string {
+  return page(
+    { title: `${o.title} | ${NAME}`, desc: o.text, path: o.path, origin: o.origin, index: false },
+    `<section class="oops"><h1>${esc(o.title)}</h1><p>${esc(o.text)}</p>${
+      o.index.cards.length
+        ? `<h2>지금 달릴 수 있는 종목</h2><ol class="lanes">${o.index.cards
+            .slice(0, 6)
+            .map((c, i) => laneRow(c, i + 1))
+            .join("")}</ol>`
+        : `<p>${out("https://www.genrank.com/ko-kr", "GenRank.com에서 직접 보기")}</p>`
+    }</section>`,
+  );
+}
+
+export function sitemap(origin: string, index: Index): string {
+  const seen = new Map<string, string>(),
+    week = index.cards
+      .map((c) => c.week)
+      .sort()
+      .at(-1);
+  if (week) seen.set("/", week);
+  for (const c of index.cards) seen.set(link.topic(c.key), c.week);
+  for (const c of index.cards)
+    for (const r of c.runners) if (!seen.has(link.runner(r.slug))) seen.set(link.runner(r.slug), c.week);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...seen].map(([p, w]) => `<url><loc>${esc(origin + p)}</loc><lastmod>${w}</lastmod></url>`).join("\n")}\n</urlset>\n`;
+}

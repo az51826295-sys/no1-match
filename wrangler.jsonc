@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "no1-match",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "build": { "command": "node scripts/build.mjs", "watch_dir": ["client", "public"] },
+  "assets": { "directory": "./dist", "binding": "ASSETS" },
+  "kv_namespaces": [{ "binding": "DATA", "id": "57a9bfcada4c4e66b7edef30349d1fa9" }],
+  /* 2분마다 한 걸음. 새 에디션이 없으면 아무것도 부르지 않는다 */
+  "triggers": { "crons": ["*/2 * * * *"] },
+  "routes": [{ "pattern": "no1.dugeundot.com", "custom_domain": true }],
+  "version_metadata": { "binding": "VERSION" },
+  "observability": { "enabled": true },
+  "workers_dev": false,
+  "preview_urls": false,
+}
