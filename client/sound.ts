@@ -227,13 +227,24 @@ export function mix(m: Match, music = true): [Float32Array, Float32Array] {
   tone(T.end + 0.42, 1.2, midi(84), 0.18);
   yard(L, 0.055, 0);
   yard(R, 0.055, 1.3);
+  /* 끝손질: 큰 소리는 부드럽게 눌러 담고, 아주 높은 결은 깎는다.
+     표본 사이의 꼭대기까지 0dB 아래로 남아야 AAC 로 줄인 뒤 폰 스피커에서 찢어지지 않는다(재 본 값: test/sound.test.ts) */
+  const DRIVE = 1.9,
+    PEAK = 0.66;
   let top = 0;
-  for (let i = 0; i < n; i++) {
-    L[i] = Math.tanh(L[i]! * 1.25);
-    R[i] = Math.tanh(R[i]! * 1.25);
-    top = Math.max(top, Math.abs(L[i]!), Math.abs(R[i]!));
+  for (const b of [L, R]) {
+    let p = 0,
+      q = 0;
+    for (let i = 0; i < n; i++) {
+      const x = Math.tanh(b[i]! * DRIVE),
+        y = 0.25 * x + 0.5 * p + 0.25 * q;
+      q = p;
+      p = x;
+      b[i] = y;
+      top = Math.max(top, Math.abs(y));
+    }
   }
-  const g = 0.89 / (top || 1),
+  const g = PEAK / (top || 1),
     fade = RATE * 0.35;
   for (let i = 0; i < n; i++) {
     const e = g * Math.min(1, (n - i) / fade);

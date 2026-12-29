@@ -183,3 +183,16 @@ test("받는 도중에 새 에디션이 나오면 순위와 횟수를 섞지 않
   assert.equal(t.week, "2027-01-03");
   assert.equal(t.to, "2027-01-03");
 });
+test("질문 목록이 없는 옛 줄은 창고 기록으로 다시 적고, 그때 GenRank.com 은 부르지 않는다", async () => {
+  const kv = memory();
+  await run(kv, api("2026-12-27"), 130);
+  const index = await readIndex(kv),
+    whole = structuredClone(index);
+  for (const c of index.cards.slice(0, 3)) delete c.solos;
+  await kv.put("index", JSON.stringify(index));
+  const get = api("2026-12-27"),
+    notes = await run(kv, get, 5, T0 + 131 * 2 * MIN);
+  assert.equal(notes.filter((n) => n.includes("다시 적음")).length, 3);
+  assert.equal(get.calls.length, 0);
+  assert.deepEqual(await readIndex(kv), whole);
+});

@@ -112,7 +112,10 @@ export function times(legs: number, solo = false): Times {
 
 /** 받침이 있으면 앞엣것. 숫자와 영어는 읽는 소리를 따른다 */
 export function josa(word: string, a: string, b: string): string {
-  const w = word.replace(/[\s)\]'"’”.…!?]+$/, ""),
+  const w = word
+      .replace(/[\s)\]'"’”.…!?]+$/, "")
+      .split(/\s+/)
+      .at(-1)!,
     c = w.at(-1) ?? "",
     n = c.charCodeAt(0);
   if (n >= 0xac00 && n <= 0xd7a3) {
@@ -120,6 +123,7 @@ export function josa(word: string, a: string, b: string): string {
     return word + (t === 0 || (t === 8 && a === "으로") ? b : a);
   }
   if (/[0-9]/.test(c)) return word + ("013678".includes(c) ? a : b);
+  if (c === "+") return word + b; /* 플러스 */
   if (/[a-z]/i.test(c))
     return (
       word +
@@ -127,7 +131,7 @@ export function josa(word: string, a: string, b: string): string {
         ? /[LMNR]/.test(c)
           ? a
           : b
-        : /(?:[lmnbkpt]|[^aeiou]e?ng|ck)$/i.test(w) && !/(?:nt|pt|rt|st|ft|lk|rk|sk)$/i.test(w)
+        : /(?:[lmnbkpt]|ng|ck)$/i.test(w) && !/(?:nt|pt|rt|st|ft|lk|rk|sk)$/i.test(w)
           ? a
           : b)
     );
@@ -337,7 +341,8 @@ export function makeMatch(topic: Topic, picked?: readonly string[], solo?: strin
     twist: !mostCalled.includes(champion),
     skipped: asks.length - kept.length,
     title: only ? `“${only.text}” 한 판` : `${topic.title} 1위 결정전`,
-    question: `${short(a.name, 8)}? ${short(b.name, 8)}?`,
+    /* 「너의 이름은.」처럼 마침표로 끝나는 이름은 물음표와 겹치지 않게 뗀다 */
+    question: [a, b].map((r) => `${short(r.name, 11).replace(/[.]$/, "")}?`).join(" "),
   };
 }
 
@@ -361,10 +366,12 @@ const SELF: readonly [string, RegExp][] = [
   ["x-ai/", /^grok$/i],
 ];
 const quote = (s: string) => `“${s}”`;
-/** 제일 많이 불린 이름. 똑같이 불렸으면 둘 다 부른다 */
-const tops = (m: Match, max = 11): string => {
-  const l = m.mostCalled.map((i) => short(m.run[i]!.name, m.mostCalled.length > 1 ? Math.min(max, 7) : max));
-  return l.length > 2 ? `${l[0]} 외 ${l.length - 1}` : l.length === 2 ? `${josa(l[0]!, "과", "와")} ${l[1]}` : l[0]!;
+/** 제일 많이 불린 이름. 똑같이 불린 이름이 더 있으면 같이 부른다. 영상 자막(brief)은 자리가 좁아 셋부터 "등 셋"으로 줄인다 */
+const tops = (m: Match, brief = false): string => {
+  const many = m.mostCalled.length,
+    l = m.mostCalled.map((i) => short(m.run[i]!.name, !brief ? 11 : many > 1 ? 7 : 9));
+  if (many === 2) return `${josa(l[0]!, "과", "와")} ${l[1]}`;
+  return many === 1 || (many === 3 && !brief) ? l.join(", ") : `${l[0]} 등 ${count(many)}`;
 };
 
 /** 이 기록에서 이야깃거리가 되는 사실들. 센 것부터. 모두 횟수나 발표된 순위에서 바로 세어 나온 것만 적는다 */
@@ -431,7 +438,7 @@ export function facts(m: Match): Fact[] {
       "twist",
       400 + Math.min(29, total[many]! - total[c]!),
       `${all} 많이 불린 건 ${tops(m)}(${total[many]}번), 그런데 ${king.rank}위는 ${n(c)}(${total[c]}번)`,
-      `제일 많이 불린 건 ${tops(m, 9)}`,
+      `제일 많이 불린 건 ${tops(m, true)}`,
     );
   }
   if (king.rank === 1 && king.prev !== null && king.prev > 1)
@@ -518,13 +525,13 @@ function soloFacts(m: Match): Fact[] {
       "twist",
       400 + total[top]! - total[c]!,
       `제일 많이 불린 건 ${tops(m)}(${total[top]}번), 그런데 ${t.title} ${king.rank}위는 ${n(c)}(${total[c]}번)`,
-      `제일 많이 불린 건 ${tops(m, 9)}`,
+      `제일 많이 불린 건 ${tops(m, true)}`,
     );
   if (total[top] === l.asked)
     put(
       "full",
       370,
-      `${josa(n(top), "은", "는")} ${l.asked}번 물으면 ${l.asked}번 다 나왔다`,
+      `${josa(tops(m), "은", "는")} ${l.asked}번 물으면 ${l.asked}번 다 나왔다`,
       `${l.asked}번 물어 ${l.asked}번 다`,
     );
   /* 한 AI 만 거듭 부른 이름 */
@@ -540,8 +547,8 @@ function soloFacts(m: Match): Fact[] {
     put(
       "tie",
       320,
-      `${josa(josa(n(top), "과", "와") + " " + n(next), "이", "가")} 똑같이 ${total[top]}번 불렸다`,
-      `똑같이 ${total[top]}번`,
+      `${josa(tops(m), "이", "가")} 똑같이 ${total[top]}번 불렸다`,
+      `${m.mostCalled.length > 2 ? count(m.mostCalled.length) + "이 " : ""}똑같이 ${total[top]}번`,
     );
   else if (total[top]! - total[next]! >= l.asked / 4)
     put(
@@ -550,12 +557,14 @@ function soloFacts(m: Match): Fact[] {
       `${josa(n(top), "이", "가")} ${n(next)}보다 ${total[top]! - total[next]!}번 더 불렸다`,
       `${total[top]! - total[next]!}번 차이로 앞섰다`,
     );
-  put(
-    "plain",
-    10,
-    `${josa(n(top), "이", "가")} ${l.asked}번 중 ${total[top]}번 불려 앞섰다`,
-    `${l.asked}번 중 ${total[top]}번`,
-  );
+  /* 똑같이 불렸으면 앞섰다고 하지 않는다. 위에서 동점 문장을 이미 넣었다 */
+  if (total[top] !== total[next])
+    put(
+      "plain",
+      10,
+      `${josa(n(top), "이", "가")} ${l.asked}번 중 ${total[top]}번 불려 앞섰다`,
+      `${l.asked}번 중 ${total[top]}번`,
+    );
   return out.sort((p, r) => r.score - p.score);
 }
 

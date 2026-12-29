@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cut, toTopic } from "../src/genrank.ts";
-import { arrange, facts, josa, lineup, makeMatch, postText, short, times } from "../src/plan.ts";
+import { arrange, facts, josa, lineup, makeMatch, postText, short, solos, times } from "../src/plan.ts";
 import { AIS, NAMES, rankings, results, TABLE } from "./sample.ts";
 
 const topic = () => toTopic(rankings("a", "2026-12-27"), cut(results(Object.keys(TABLE), TABLE)));
@@ -98,4 +98,45 @@ test("이름 다듬기와 조사", () => {
   assert.equal(josa("CU", "와", "과"), "CU과".replace("과", "과"));
   assert.equal(josa("EV3", "이", "가"), "EV3이");
   assert.equal(lineup(topic()).length, 4);
+});
+test("질문 하나로 달리면 그 질문의 기록만 쓴다", () => {
+  const t = topic(),
+    list = solos(t);
+  assert.deepEqual(
+    list.map((q) => q.slug),
+    ["ask-1", "ask-2", "ask-3"],
+    "부른 이름이 둘뿐인 질문은 경기가 되지 않는다",
+  );
+  for (const q of list) {
+    const m = makeMatch(t, undefined, q.slug)!;
+    assert.equal(m.legs.length, 1);
+    assert.equal(m.asked, q.asked);
+    m.run.forEach((r, i) => assert.equal(m.total[i], sum(q.calls[t.runners.findIndex((x) => x.slug === r.slug)]!)));
+    assert.equal(m.time.total, times(1, true).total);
+    const { title, desc } = postText(m, "https://example.test");
+    assert.ok(title.includes(q.text) && title.includes(`${q.asked}번 물었다`));
+    assert.ok(desc.includes(`/ko-kr/q/${q.slug}`) && desc.includes(`https://example.test/q/${q.slug}`));
+    assert.ok(desc.includes("출처: GenRank.com"));
+  }
+  assert.equal(makeMatch(t, undefined, "없는-질문"), null);
+});
+test("똑같이 불린 이름은 하나만 앞섰다고 하지 않는다", () => {
+  const n = AIS.length,
+    t = toTopic(rankings("a", "2026-12-27"), cut(results(["ask-0"], { "ask-0": [1, 4, 4, 0, 0, 0, 0, 0] }))),
+    m = makeMatch(t, undefined, "ask-0")!,
+    all = facts(m);
+  assert.equal(m.mostCalled.length, 2);
+  assert.ok(all[0]!.text.includes("나래와 다솜") && all[0]!.text.includes(`${4 * n}번`));
+  assert.ok(all.every((f) => !/앞섰다/.test(f.text)));
+});
+test("영어와 숫자 뒤의 조사는 읽는 소리를 따른다", () => {
+  for (const [w, x] of [
+    ["TVING", "TVING이"],
+    ["KT", "KT가"],
+    ["LG유플러스와 KT", "LG유플러스와 KT가"],
+    ["Disney+", "Disney+가"],
+    ["갤럭시 S26", "갤럭시 S26이"],
+    ["ChatGPT", "ChatGPT가"],
+  ] as const)
+    assert.equal(josa(w, "이", "가"), x);
 });

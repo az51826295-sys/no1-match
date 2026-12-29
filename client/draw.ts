@@ -1158,7 +1158,12 @@ export function draw(c: C, m: Match, at: number) {
         ask = f.slug ? m.legs.find((x) => x.slug === f.slug)?.text : undefined;
       if (ask) shout(c, `“${ask}”`, q - 0.55, CHALK, 1440, 46);
       shout(c, f.say, q - (ask ? 0.95 : 0.6), GOLD, ask ? 1514 : 1478, 82);
-    } else shout(c, m.question, t - T.end, GOLD, 1478, 96);
+    } else {
+      const two = m.question.length > 13 ? m.question.split(/(?<=[?]) /) : [m.question];
+      two.forEach((s, i) =>
+        shout(c, s, t - T.end - i * 0.12, GOLD, two.length > 1 ? 1440 + i * 88 : 1478, two.length > 1 ? 80 : 96),
+      );
+    }
   }
   source(c, m);
   c.restore();
