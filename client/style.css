@@ -1507,3 +1507,21 @@ main + .foot {
   font-size: clamp(21px, 6.2vw, 28px);
   line-height: 1.35;
 }
+
+/* 6초가 지나도 그대로면 스크립트를 못 받은 것이다. 스크립트 없이도 뜨게 CSS 로 센다 */
+.late {
+  display: block;
+  margin-top: 10px;
+  font: 700 16px/1.6 var(--body, inherit);
+  visibility: hidden;
+  animation: late 0s 6s forwards;
+}
+.late a {
+  display: inline-block;
+  padding: 10px;
+}
+@keyframes late {
+  to {
+    visibility: visible;
+  }
+}

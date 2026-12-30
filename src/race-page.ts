@@ -74,7 +74,7 @@ export function racePage(o: {
     `<section class="hero race" data-race data-key="${esc(t.key)}">
 <div class="pitch"><h1>${front ? "쿵 하면 넘어지는<br>거실 운동회" : `${esc(t.title)} 운동회`}</h1>
 <p>폰을 쥐고 제자리에서 살금살금. <b>AI가 부른 이름들</b>과 ${secs}초 동안 달립니다.</p></div>
-<div class="ground"><div class="screen"><canvas width="720" height="1280" data-show role="img" aria-label="${esc(t.title)} 운동회 시범 장면: ${esc(m.run.map((x) => x.name).join(", "))}"></canvas><p class="wait" data-wait>운동장에 줄 긋는 중</p></div>
+<div class="ground"><div class="screen"><canvas width="720" height="1280" data-show role="img" aria-label="${esc(t.title)} 운동회 시범 장면: ${esc(m.run.map((x) => x.name).join(", "))}"></canvas><p class="wait" data-wait>운동장에 줄 긋는 중<span class="late">늦어지고 있습니다.<br><a href="">다시 불러오기</a></span></p></div>
 <button type="button" class="go" data-start disabled><span>뛰기 시작</span></button></div>
 <div class="side"><h2 class="mini">누구와 뛸까</h2>
 <nav class="chips" aria-label="종목">${shown.map((c) => `<a href="${link.race(c.key)}"${c.key === t.key ? ' aria-current="page"' : ""}>${esc(c.title)}</a>`).join("")}<a href="#topics">모두 ${index.cards.length}개</a></nav>

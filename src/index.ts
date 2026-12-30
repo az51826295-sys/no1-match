@@ -11,6 +11,7 @@ export type Env = {
   ASSETS: Fetcher;
   VERSION?: WorkerVersionMetadata;
   GENRANK_API_KEY?: string;
+  /** 시험판이면 "1". 검색에 걸리지 않게 한다 */ TEST?: string;
 };
 
 const SAFE = {
@@ -150,7 +151,11 @@ async function answer(req: Request, env: Env): Promise<Response> {
 export default {
   async fetch(req, env, ctx) {
     if (req.method !== "GET" && req.method !== "HEAD") return send("GET 만 받습니다", "text/plain", 405);
-    return shared(req, env, ctx, () => answer(req, env));
+    const res = await shared(req, env, ctx, () => answer(req, env));
+    if (!env.TEST) return res;
+    const mine = new Response(res.body, res);
+    mine.headers.set("x-robots-tag", "noindex");
+    return mine;
   },
   async scheduled(_, env, ctx) {
     ctx.waitUntil(refresh(env).then((note) => console.log(note)));

@@ -83,26 +83,6 @@ export async function race() {
       ? $<HTMLInputElement>("[name=pace]:checked").value
       : "easy") as Pace;
 
-  /* 첫 화면에서 혼자 달리는 시범. 보일 때만 그린다 */
-  await font();
-  document.querySelector("[data-wait]")?.remove();
-  const demo = makeRelay(topic, "easy", { name: "나", steps: [] });
-  if (!demo) return;
-  demo.me.steps = sample(demo.match);
-  const front = pen(show);
-  let seen = true,
-    from = now() - demo.match.time.start - 1;
-  new IntersectionObserver(([e]) => {
-    seen = !!e?.isIntersecting;
-  }).observe(show);
-  const idle = () => {
-    if (yard.hidden && seen && !document.hidden) drawRelay(front, demo, (now() - from) % demo.match.time.total, true);
-    if (!still) setTimeout(() => requestAnimationFrame(idle), 24);
-  };
-  if (still) from = now() - demo.match.time.start - 8;
-  idle();
-  start.disabled = false;
-
   let ac: AudioContext | null = null,
     before: Family | null = null,
     film: Relay | null = null,
@@ -125,6 +105,7 @@ export async function race() {
     const mine = turn;
     before = family;
     film = null;
+    log = { n: 0, from: 0, to: 0, peaks: [], usual: 0, limit: 0, wait: 0 };
     yard.hidden = false;
     done.hidden = true;
     warm.hidden = false;
@@ -200,6 +181,15 @@ export async function race() {
       (t, x, y, z) => {
         if (!motion) return;
         const b = feet.feel(t, x, y, z, zero === Infinity);
+        if (zero !== Infinity) {
+          log.n++;
+          log.from ||= t;
+          log.to = t;
+          if (b) log.peaks.push(b.peak);
+          if (b) log.wait = Math.max(log.wait, now() - b.t);
+          log.usual = feet.base;
+          log.limit = feet.limit;
+        }
         if (b) foot(b.t, b.thud);
       },
       () => {
@@ -287,6 +277,8 @@ export async function race() {
   };
 
   /** 결과. 숫자는 걸음과 기록에서만 가져온다 */
+  /** 주소 끝에 #sensor 를 붙이면 걸음을 어떻게 셌는지 숫자로 보여 준다. 폰마다 다른 센서를 살필 때 쓴다 */
+  let log = { n: 0, from: 0, to: 0, peaks: [] as number[], usual: 0, limit: 0, wait: 0 };
   const finish = (r: Relay) => {
     const s = result(r),
       gap = s.next ? s.next.steps - s.mine : 0,
@@ -299,7 +291,12 @@ export async function race() {
     name.value = before ? (before.name === "엄마" ? "아빠" : "엄마") : "나";
     hit.hidden = true;
     pass.hidden = true;
-    $("[data-keep-say]").textContent = "세로 영상. 얼굴은 나오지 않습니다";
+    $("[data-keep-say]").textContent =
+      location.hash === "#sensor"
+        ? log.n
+          ? `센서 초당 ${Math.round(log.n / Math.max(0.1, log.to - log.from))}번, 센 것 ${log.peaks.length}, 평소 ${log.usual.toFixed(1)}, 쿵 기준 ${log.limit.toFixed(1)}, 제일 센 것 ${Math.max(0, ...log.peaks).toFixed(1)}, 늦음 ${Math.round(log.wait * 1000)}ms`
+          : "센서 없이 두드려서 뛰었습니다"
+        : "세로 영상. 얼굴은 나오지 않습니다";
     done.hidden = false;
     done.scrollTop = 0;
     $<HTMLButtonElement>("[data-next]").focus({ preventScroll: true });
@@ -367,4 +364,26 @@ export async function race() {
       /* 보내기를 닫았다 */
     }
   };
+
+  /* 뛸 준비가 먼저다. 글꼴이나 시범이 늦어도 단추는 눌린다 */
+  start.disabled = false;
+
+  /* 첫 화면에서 혼자 달리는 시범. 보일 때만 그린다 */
+  await font();
+  document.querySelector("[data-wait]")?.remove();
+  const demo = makeRelay(topic, "easy", { name: "나", steps: [] });
+  if (!demo) return;
+  demo.me.steps = sample(demo.match);
+  const front = pen(show);
+  let seen = true,
+    from = now() - demo.match.time.start - 1;
+  new IntersectionObserver(([e]) => {
+    seen = !!e?.isIntersecting;
+  }).observe(show);
+  const idle = () => {
+    if (yard.hidden && seen && !document.hidden) drawRelay(front, demo, (now() - from) % demo.match.time.total, true);
+    if (!still) setTimeout(() => requestAnimationFrame(idle), 24);
+  };
+  if (still) from = now() - demo.match.time.start - 8;
+  idle();
 }

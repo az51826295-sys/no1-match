@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  /* 시험판. 기록은 읽기만 한다: 크론도 API 키도 없다. npx wrangler deploy -c wrangler.test.jsonc */
+  "name": "no1-match-test",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "build": { "command": "node scripts/build.mjs" },
+  "assets": { "directory": "./dist", "binding": "ASSETS" },
+  "kv_namespaces": [{ "binding": "DATA", "id": "57a9bfcada4c4e66b7edef30349d1fa9" }],
+  "vars": { "TEST": "1" },
+  "routes": [{ "pattern": "run-test.dugeundot.com", "custom_domain": true }],
+  "version_metadata": { "binding": "VERSION" },
+  "workers_dev": false,
+  "preview_urls": false,
+}
