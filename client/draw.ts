@@ -114,8 +114,9 @@ export function man(c: C, x: number, y: number, s: number, color: string, pose: 
   };
   const hand = (k: number): [number, number] => {
     if (pose === "run") {
-      const a = ph + (k ? 0 : Math.PI);
-      return [shX + Math.cos(a) * 50 + 14, shY + 40 - Math.max(0, Math.cos(a)) * 34];
+      const u = Math.cos(ph + (k ? 0 : Math.PI));
+      /* 앞으로 갈 때는 턱 앞까지, 뒤로 갈 때는 허리 옆까지 */
+      return [shX + 19 + u * 39, shY + 46 - Math.max(0, u) * 40 + Math.max(0, -u) * 26];
     }
     if (pose === "sad") return [shX + (k ? 16 : -6) + Math.sin(ph) * 8, shY + 80];
     if (pose === "ready") return [shX + (k ? 26 : -8), -8];
@@ -124,7 +125,7 @@ export function man(c: C, x: number, y: number, s: number, color: string, pose: 
     return [shX + (k ? 34 : -34), shY + 66];
   };
   const [f0, f1, h0, h1] = [foot(0), foot(1), hand(0), hand(1)];
-  limb(c, joint(shX, shY + 8, h0[0], h0[1], 42, 42, run || pose === "ready" ? -1 : 1), 15);
+  limb(c, joint(shX, shY + 8, h0[0], h0[1], 42, 42, 1), 15);
   limb(c, joint(0, hipY, f0[0], f0[1], 52, 52, -1), 17);
   limb(
     c,
@@ -148,7 +149,7 @@ export function man(c: C, x: number, y: number, s: number, color: string, pose: 
   c.stroke();
   if (no) text(c, no, 0, -6, 40, { fill: CHALK, max: 46 });
   c.restore();
-  limb(c, joint(shX, shY + 8, h1[0], h1[1], 42, 42, run || pose === "ready" ? -1 : -1), 15);
+  limb(c, joint(shX, shY + 8, h1[0], h1[1], 42, 42, run || pose === "ready" ? 1 : -1), 15);
   /* 머리 */
   c.beginPath();
   c.arc(headX, headY, 41, 0, 7);
