@@ -1344,7 +1344,7 @@ main + .foot {
   overflow: auto;
   overscroll-behavior: contain;
 }
-.track {
+.yard .track {
   position: relative;
   justify-self: center;
   align-self: center;
@@ -1353,23 +1353,23 @@ main + .foot {
   aspect-ratio: 9 / 16;
   overflow: hidden;
 }
-.track canvas {
+.yard .track canvas {
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
 }
-.hit {
+.yard .hit {
   position: absolute;
   inset: 0;
   border: 0;
   background: none;
   touch-action: none;
 }
-.hit:focus-visible {
+.yard .hit:focus-visible {
   outline: 0;
 }
-.quit {
+.yard .quit {
   position: absolute;
   right: 12px;
   bottom: max(12px, env(safe-area-inset-bottom));
@@ -1380,7 +1380,7 @@ main + .foot {
   background: var(--chalk);
   font-weight: 700;
 }
-.warm {
+.yard .warm {
   position: absolute;
   z-index: 1;
   inset: auto 14px 90px;
@@ -1391,13 +1391,13 @@ main + .foot {
   text-align: center;
   pointer-events: none;
 }
-.warm p {
+.yard .warm p {
   margin: 0;
 }
-.warm .big {
+.yard .warm .big {
   font: 400 32px/1.2 var(--head);
 }
-.feet {
+.yard .feet {
   display: flex;
   justify-content: center;
   gap: 12px;
@@ -1405,24 +1405,24 @@ main + .foot {
   padding: 0;
   list-style: none;
 }
-.feet li {
+.yard .feet li {
   width: 30px;
   height: 46px;
   border: 4px solid var(--ink);
   border-radius: 50% 50% 46% 46% / 60% 60% 40% 40%;
   background: #e9ddbf;
 }
-.feet li:nth-child(odd) {
+.yard .feet li:nth-child(odd) {
   rotate: -9deg;
 }
-.feet li:nth-child(even) {
+.yard .feet li:nth-child(even) {
   rotate: 9deg;
   translate: 0 -8px;
 }
-.feet .on {
+.yard .feet .on {
   background: var(--gold);
 }
-.done {
+.yard .done {
   position: absolute;
   z-index: 2;
   inset: auto 0 0;
@@ -1436,20 +1436,20 @@ main + .foot {
   border-radius: 18px 18px 0 0;
   background: var(--chalk);
 }
-.done .line {
+.yard .done .line {
   font: 400 23px/1.35 var(--head);
 }
-.done .go + .go {
+.yard .done .go + .go {
   margin-top: 10px;
 }
-.who {
+.yard .who {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 12px 0;
   font-weight: 700;
 }
-.who input {
+.yard .who input {
   flex: 1;
   min-width: 0;
   min-height: 46px;
@@ -1464,7 +1464,7 @@ main + .foot {
   }
 }
 @media (orientation: landscape) and (min-width: 900px) {
-  .done {
+  .yard .done {
     inset: auto auto 6vh calc(50% + min(28vh, 28vw) + 24px);
     width: min(400px, 34vw);
     max-height: 88dvh;
@@ -1503,7 +1503,7 @@ main + .foot {
 .proof details > :last-child {
   margin-bottom: 26px;
 }
-.warm .big {
+.yard .warm .big {
   font-size: clamp(21px, 6.2vw, 28px);
   line-height: 1.35;
 }

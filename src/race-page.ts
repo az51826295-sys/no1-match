@@ -49,7 +49,7 @@ export function racePage(o: {
         ? `${NAME} - 쿵 하면 넘어지는 거실 운동회`
         : `${t.title} 운동회, ${top.name}보다 많이 뛰기 | ${NAME}`,
       path: front ? "/" : link.race(t.key),
-      image: "/og/home.jpg",
+      image: front ? "/og/home.jpg" : `/og/run-${t.key}.jpg`,
       origin,
       weeks: index,
       desc: front
