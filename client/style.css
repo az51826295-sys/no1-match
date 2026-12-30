@@ -1303,6 +1303,7 @@ main + .foot {
   vertical-align: top;
 }
 .proof thead th {
+  word-break: keep-all;
   font-size: 14px;
   line-height: 1.3;
 }
