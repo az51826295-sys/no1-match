@@ -1181,10 +1181,199 @@ main + .foot {
 
 /* ── 거실 운동회 ── */
 .race h1 {
-  font-size: clamp(38px, 12vw, 72px);
+  font-size: clamp(32px, 9.4vw, 60px);
+  text-wrap: balance;
 }
+/* 시범은 운동장 한가운데만 가로로 길게 보인다 */
 .race .screen {
-  height: clamp(250px, calc(100svh - 420px), 560px);
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  margin-top: 14px;
+}
+.race .screen canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 46%;
+}
+.quiz {
+  padding: 16px 16px 18px;
+  border: 4px solid var(--ink);
+  border-radius: 16px;
+  background: var(--chalk);
+}
+.quiz .hint {
+  margin: 0 0 2px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--soft);
+  word-break: keep-all;
+}
+.quiz h2 {
+  margin: 0 0 12px;
+  font-size: clamp(23px, 6.6vw, 28px);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.picks {
+  display: grid;
+  gap: 8px;
+}
+.picks button {
+  min-height: 56px;
+  padding: 6px 14px;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  background: var(--gold);
+  color: var(--ink);
+  font: 400 23px/1.2 var(--head);
+  word-break: keep-all;
+}
+.picks button:hover {
+  background: var(--c0);
+  color: var(--chalk);
+}
+.picks button:active {
+  translate: 0 2px;
+}
+.ground .later {
+  display: block;
+  min-height: 48px;
+  margin: 2px auto 0;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 700 16px/1 var(--body);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.chips .ran {
+  background: var(--gold);
+}
+.chips a small {
+  margin-left: 7px;
+  font-size: 13px;
+  color: var(--c0);
+}
+.chips a[aria-current] small {
+  color: var(--gold);
+}
+.chips a.ran[aria-current] {
+  background: var(--ink);
+}
+/* 정답과 근거. 막대 한 칸이 AI 의 답 하나다 */
+.told {
+  font: 400 25px/1.35 var(--head);
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+.duel {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+.duel li {
+  padding: 8px 0 10px;
+  border-top: 2px solid rgb(35 32 27 / 0.25);
+}
+.duel .who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  padding-top: 0;
+  border: 0;
+  font-weight: 700;
+}
+.duel .who span::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 7px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--c0);
+  vertical-align: -2px;
+}
+.duel .who .b::before {
+  background: var(--c1);
+}
+.duel p {
+  margin: 0 0 4px;
+  font-size: 16px;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+.duel p small {
+  white-space: nowrap;
+}
+.duel p small a {
+  display: inline-block;
+  padding: 6px 0;
+}
+.duel .all i {
+  -webkit-mask: none;
+  mask: none;
+}
+.duel .key {
+  margin: 0 -10px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  background: var(--gold);
+}
+.bar {
+  display: grid;
+  grid-template-columns: 1fr 52px;
+  align-items: center;
+  gap: 8px;
+}
+.bar i {
+  height: 16px;
+  width: calc(100% * var(--v) / var(--n));
+  background: var(--c0);
+  -webkit-mask: linear-gradient(90deg, #000 calc(100% - 2px), transparent 0) 0 0 / calc(100% / max(var(--v), 1)) 100%;
+  mask: linear-gradient(90deg, #000 calc(100% - 2px), transparent 0) 0 0 / calc(100% / max(var(--v), 1)) 100%;
+}
+.bar i.b {
+  background: var(--c1);
+}
+.bar b {
+  font: 400 19px/1.3 var(--head);
+  text-align: right;
+}
+.why {
+  font-size: 16px;
+}
+.verdict {
+  margin: 0 0 6px;
+  font-weight: 700;
+}
+.verdict.right {
+  display: inline-block;
+  padding: 2px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: var(--gold);
+}
+.rest summary {
+  min-height: 48px;
+  padding: 12px 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+/* 근거가 길어도 다음에 할 일은 늘 보인다 */
+.yard .done > a.go {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  box-shadow: 0 0 0 8px var(--chalk);
+}
+.mine {
+  margin: 10px 0 0;
+  font-weight: 700;
 }
 .ground {
   width: min(100%, 420px);
@@ -1261,7 +1450,12 @@ main + .foot {
   padding: 10px 0;
   border-bottom: 3px solid var(--chalk);
 }
+.heats small {
+  margin-left: 6px;
+  font: 400 15px/1 var(--body);
+}
 .heats i {
+  background: var(--ink);
   grid-row: span 2;
   height: 34px;
   border: 2px solid var(--ink);
@@ -1459,7 +1653,7 @@ main + .foot {
   position: absolute;
   z-index: 2;
   inset: auto 0 0;
-  max-height: 58dvh;
+  max-height: 78dvh;
   overflow: auto;
   width: min(100%, 460px);
   margin: 0 auto;
@@ -1470,7 +1664,10 @@ main + .foot {
   background: var(--chalk);
 }
 .yard .done .line {
-  font: 400 23px/1.35 var(--head);
+  margin: 14px 0 10px;
+  padding-top: 12px;
+  border-top: 3px solid var(--ink);
+  font: 400 20px/1.35 var(--head);
 }
 .yard .done .go + .go {
   margin-top: 10px;

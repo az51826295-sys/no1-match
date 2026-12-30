@@ -15,6 +15,7 @@ import {
 import { font } from "./batch.ts";
 import { W } from "./draw.ts";
 import { backing } from "./mixer.ts";
+import { board, plant } from "./flags.ts";
 import { drawRelay } from "./relay-scene.ts";
 import { save, Unable } from "./save.ts";
 import { RATE, STEP_HZ } from "./sound.ts";
@@ -84,7 +85,10 @@ export async function race() {
     keep = $<HTMLButtonElement>("[data-keep]"),
     pass = $<HTMLButtonElement>("[data-pass]"),
     still = matchMedia("(prefers-reduced-motion: reduce)").matches,
-    phone = matchMedia("(pointer: coarse)").matches;
+    phone = matchMedia("(pointer: coarse)").matches,
+    picks = [...document.querySelectorAll<HTMLButtonElement>("[data-guess]")],
+    proof = document.querySelector<HTMLElement>("[data-truth]"),
+    /** 이 화면에 들어와서 고른 답. 다음 사람이 뛰어도 그대로 둔다 */ guess = { slug: "", name: "" };
   const pen = (canvas: HTMLCanvasElement) => {
     const c = canvas.getContext("2d", { alpha: false })!,
       z = canvas.width / W;
@@ -266,6 +270,7 @@ export async function race() {
         told = 0,
         closed = 0,
         summed = false,
+        opened = false,
         raf = 0;
       const gone = () => {
         if (document.hidden && !ended) close();
@@ -306,11 +311,15 @@ export async function race() {
           quiet();
           film = r;
         }
+        if (t >= T.podium + 0.5 && !opened) {
+          opened = true;
+          if (proof) caster.say(`제일 많이 불린 이름은 ${proof.dataset.name}`, 0);
+        }
         if (t >= T.review + 0.3 && !summed) {
           summed = true;
           caster.say(`깃발 ${result(r).won}개`, 0);
         }
-        if (t >= T.podium + 1.6 && done.hidden) finish(r);
+        if (t >= T.podium + 2.6 && done.hidden) finish(r);
         if (t < T.total) raf = requestAnimationFrame(loop);
       };
       loop();
@@ -322,11 +331,24 @@ export async function race() {
   let log = { n: 0, from: 0, to: 0, peaks: [] as number[], usual: 0, limit: 0, wait: 0 };
   const finish = (r: Relay) => {
     const s = result(r);
-    $("[data-line]").textContent = `세 판에 깃발 ${s.won}개. ${
+    const right = guess.slug && proof ? guess.slug === proof.dataset.answer : undefined,
+      verdict = $("[data-verdict]"),
+      more = $<HTMLAnchorElement>("[data-more]");
+    verdict.hidden = right === undefined;
+    verdict.textContent = right ? `맞혔습니다! ${guess.name}` : `고른 이름은 ${guess.name}`;
+    verdict.classList.toggle("right", !!right);
+    $("[data-fact]").innerHTML = proof?.innerHTML ?? "";
+    plant(topic.key, topic.week, s.won, right);
+    const { next, text } = board(topic.key);
+    more.href = next?.href ?? "#topics";
+    $("span", more).textContent = next ? `다음 문제: ${next.firstChild?.textContent ?? ""}` : "다음 문제";
+    $("[data-mine]").textContent = text;
+    if (text) $("[data-flags]").textContent = text;
+    $("[data-line]").textContent = `${r.heats.length}판 가운데 ${s.won}판을 이겨 깃발 ${s.won}개. ${
       s.near
         ? `${s.near.k + 1}판은 ${josa(foe(r, s.near.k), "을", "를")} 잡는 데 ${s.near.gap}걸음 모자랐습니다.`
         : "세 상대를 모두 이겼습니다."
-    }${s.falls ? ` 쿵 ${s.falls}번.` : ""}`.replace("세 판", r.heats.length === 3 ? "세 판" : `${r.heats.length}판`);
+    }${s.falls ? ` 쿵 ${s.falls}번.` : ""}`;
     name.value = before ? (before.name === "엄마" ? "아빠" : "엄마") : "나";
     hit.hidden = true;
     pass.hidden = true;
@@ -338,10 +360,20 @@ export async function race() {
         : "세로 영상. 얼굴은 나오지 않습니다";
     done.hidden = false;
     done.scrollTop = 0;
-    $<HTMLButtonElement>("[data-next]").focus({ preventScroll: true });
+    more.focus({ preventScroll: true });
   };
   const called = () => name.value.trim() || "나";
-  start.onclick = () => void run(null);
+  start.onclick = () => {
+    guess.slug = "";
+    void run(null);
+  };
+  /* 답을 누른 그 자리에서 바로 뛴다. 아이폰은 이 누름으로 센서 허락도 묻는다 */
+  for (const b of picks)
+    b.onclick = () => {
+      guess.slug = b.dataset.guess!;
+      guess.name = b.textContent!;
+      void run(null);
+    };
   $("[data-quit]").onclick = $("[data-close]").onclick = close;
   $("[data-again]").onclick = () => void run(before);
   /* 뛴 사람의 이름은 다음 경기에서 깃발에 적힌다. "나"로 두면 다음 사람과 헷갈리므로 앞사람이라고 적는다 */
@@ -406,6 +438,9 @@ export async function race() {
 
   /* 뛸 준비가 먼저다. 글꼴이나 시범이 늦어도 단추는 눌린다 */
   start.disabled = false;
+  for (const b of picks) b.disabled = false;
+  const { text: mine } = board(topic.key);
+  if (mine) $("[data-flags]").textContent = mine;
 
   /* 첫 화면에서 혼자 달리는 시범. 보일 때만 그린다 */
   await font();
@@ -413,6 +448,9 @@ export async function race() {
   const demo = makeRelay(topic, "easy", { name: "나", steps: [] });
   if (!demo) return;
   demo.me.steps = sample(demo);
+  /* 시범에서 이름이 보이면 답을 흘린다 */
+  if (proof) demo.match.run = demo.match.run.map((x) => ({ ...x, name: "?", full: "?" }));
+  const until = proof ? demo.match.time.tape : demo.match.time.total;
   const front = pen(show);
   let seen = true,
     from = now() - 2.1;
@@ -420,7 +458,7 @@ export async function race() {
     seen = !!e?.isIntersecting;
   }).observe(show);
   const idle = () => {
-    if (yard.hidden && seen && !document.hidden) drawRelay(front, demo, (now() - from) % demo.match.time.total, true);
+    if (yard.hidden && seen && !document.hidden) drawRelay(front, demo, (now() - from) % until, true);
     if (!still) setTimeout(() => requestAnimationFrame(idle), 24);
   };
   if (still) from = now() - demo.heats[0]!.to + 2;

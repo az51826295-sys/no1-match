@@ -133,12 +133,10 @@ export function home(o: { index: Index; topic: Topic; origin: string; now: numbe
     cards = new Map(index.cards.map((c) => [c.key, c])),
     newest = newestWeek(index),
     mixed = index.cards.filter((c) => c.week !== newest).length;
-  const most = index.cards.filter((c) => c.most),
-    zero = index.cards.filter((c) => c.zero),
-    hot = [...index.cards]
-      .filter((c) => c.key !== topic.key)
-      .sort((a, b) => b.fact.score - a.fact.score)
-      .slice(0, 3);
+  const hot = [...index.cards]
+    .filter((c) => c.key !== topic.key)
+    .sort((a, b) => b.fact.score - a.fact.score)
+    .slice(0, 3);
   const f = facts(m)[0]!;
   return page(
     {
@@ -187,11 +185,28 @@ ${GROUPS.map((g) => {
 <section class="series" id="series" aria-labelledby="series-h"><h2 id="series-h">내 연재</h2>
 <div data-series><p>영상을 저장한 종목이 여기에 모입니다. 새 에디션이 나오면 같은 종목의 다음 화를 한꺼번에 만들 수 있습니다.</p></div>
 <p class="remind"><a class="small" href="${esc(remind(origin, now))}" target="_blank" rel="noopener">월요일 아침 알림 넣기</a><a class="small" href="/weekly.ics">다른 달력(.ics)</a></p></section>
-${
-  most.length
-    ? `<section class="found" aria-labelledby="found-h"><h2 id="found-h">종목 ${index.cards.length}개 가운데 ${most.length}개는<br>제일 많이 불린 이름이 1위가 아닙니다</h2>
+${found(index)}
+<section class="rules" aria-labelledby="rules-h"><h2 id="rules-h">경기 규칙</h2>
+<dl><dt>콩주머니 하나</dt><dd>AI의 답 하나에 그 이름이 나왔다는 뜻입니다. 던지는 AI도, 개수도 기록 그대로입니다.</dd>
+<dt>달린 거리</dt><dd>최근 4주 동안 질문별로 불린 횟수를 더한 값입니다. 더하기는 저희가 했습니다.</dd>
+<dt>박이 터지면</dt><dd>GenRank.com이 발표한 순위가 그대로 내려옵니다. 많이 불렸다고 늘 1위는 아닙니다.</dd></dl></section>`,
+  );
+}
+
+/** 종목을 다 훑어야 보이는 일: 제일 많이 불린 이름과 발표된 1위가 어긋난 종목들. ask 를 주면 그 종목은 답을 가리고 문제로 남긴다 */
+export function found(index: Index, ask = ""): string {
+  const most = index.cards.filter((c) => c.most),
+    zero = index.cards.filter((c) => c.zero && c.key !== ask);
+  if (!most.length) return "";
+  return `<section class="found" id="found" aria-labelledby="found-h"><h2 id="found-h">종목 ${index.cards.length}개 가운데 ${most.length}개는<br>제일 많이 불린 이름이 1위가 아닙니다</h2>
 <p>GenRank.com 순위는 먼저 부른 이름일수록, 많이 쓰는 AI가 부를수록 점수를 더 줍니다. 그래서 횟수로는 이기고 순위로는 지는 이름이 나옵니다. 질문별 횟수를 더해 공식 순위 옆에 놓아야 보이는 일입니다.</p>
-<ul class="gap">${most.map((c) => `<li><a href="${link.topic(c.key)}">${esc(c.title)}</a><span><b>${esc(c.most!.name)}</b> ${c.most!.calls}번</span><span>1위 ${esc(c.most!.first)} ${c.most!.firstCalls}번</span>${out(link.category(c.key), day(c.week).slice(6))}</li>`).join("")}</ul>
+<ul class="gap">${most
+    .map((c) =>
+      c.key === ask
+        ? `<li><a href="#quiz">${esc(c.title)}</a><span>지금 낸 문제입니다</span><span>뛰면 답이 열립니다</span></li>`
+        : `<li><a href="${ask ? link.race(c.key) : link.topic(c.key)}">${esc(c.title)}</a><span><b>${esc(c.most!.name)}</b> ${out(link.entity(c.most!.slug), `${c.most!.calls}번`)}</span><span>1위 ${esc(c.most!.first)} ${c.most!.firstCalls}번</span>${out(link.category(c.key), day(c.week).slice(6))}</li>`,
+    )
+    .join("")}</ul>
 ${
   zero.length
     ? `<p>1위인데 한 번도 안 불린 질문도 있습니다. ${zero
@@ -202,19 +217,12 @@ ${
         )
         .join(" ")}</p>`
     : ""
-}</section>`
-    : ""
-}
-<section class="rules" aria-labelledby="rules-h"><h2 id="rules-h">경기 규칙</h2>
-<dl><dt>콩주머니 하나</dt><dd>AI의 답 하나에 그 이름이 나왔다는 뜻입니다. 던지는 AI도, 개수도 기록 그대로입니다.</dd>
-<dt>달린 거리</dt><dd>최근 4주 동안 질문별로 불린 횟수를 더한 값입니다. 더하기는 저희가 했습니다.</dd>
-<dt>박이 터지면</dt><dd>GenRank.com이 발표한 순위가 그대로 내려옵니다. 많이 불렸다고 늘 1위는 아닙니다.</dd></dl></section>`,
-  );
+}</section>`;
 }
 
-/** 구글 캘린더에 매주 알림을 넣는 주소 */
-const remind = (origin: string, now: number) =>
-  `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: "TEMPLATE", text: `이번 주 ${SHOW} 올리기`, details: `${origin}/shorts#series`, dates: `${stamp(nextMonday(now))}/${stamp(nextMonday(now) + 1_800_000)}`, recur: "RRULE:FREQ=WEEKLY;BYDAY=MO" })}`;
+/** 구글 캘린더에 매주 알림을 넣는 주소. race = 운동회 알림(일요일 오후) */
+export const remind = (origin: string, now: number, race = false) =>
+  `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: "TEMPLATE", text: race ? `${NAME}: 새 문제 나온 날` : `이번 주 ${SHOW} 올리기`, details: race ? `${origin}/#topics` : `${origin}/shorts#series`, dates: race ? `${stamp(nextMonday(now) - 64_800_000)}/${stamp(nextMonday(now) - 63_000_000)}` : `${stamp(nextMonday(now))}/${stamp(nextMonday(now) + 1_800_000)}`, recur: `RRULE:FREQ=WEEKLY;BYDAY=${race ? "SU" : "MO"}` })}`;
 const stamp = (t: number) => new Date(t).toISOString().replace(/[-:]|\.\d{3}/g, "");
 /** 다음 월요일 아침 9시(한국 시각) */
 export function nextMonday(now: number): number {

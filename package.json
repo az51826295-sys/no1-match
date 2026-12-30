@@ -9,7 +9,7 @@
     "build": "node scripts/build.mjs",
     "check": "tsc -p . && tsc -p tsconfig.worker.json",
     "dev": "wrangler dev",
-    "test": "tsx test/plan.test.ts && tsx test/relay.test.ts && tsx test/store.test.ts && tsx test/week.test.ts && tsx test/sound.test.ts",
+    "test": "tsx test/plan.test.ts && tsx test/relay.test.ts && tsx test/truth.test.ts && tsx test/store.test.ts && tsx test/week.test.ts && tsx test/sound.test.ts",
     "deploy": "wrangler deploy",
     "key": "node scripts/key.mjs",
     "og": "node scripts/og.mjs"
