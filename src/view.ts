@@ -6,6 +6,7 @@ import { themePath } from "./topics.ts";
 export const esc = (s: string | number) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const link = {
   topic: (key: string) => `/t/${key}`,
+  /** 거실 운동회: 이 종목으로 뛰기 */ race: (key: string) => `/run/${key}`,
   runner: (slug: string) => `/r/${encodeURIComponent(slug)}`,
   /** 질문 하나로 달리는 화면 */ solo: (slug: string) => `/q/${encodeURIComponent(slug)}`,
   /** 일주일 편성표 */ week: (theme: string | null = null) => `/week${theme ? `/${themePath(theme)}` : ""}`,

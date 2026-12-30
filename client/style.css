@@ -974,14 +974,17 @@ section > * {
 .gap span {
   font-size: 16px;
 }
-.rules dl {
+.rules dl,
+.proof dl {
   margin: 16px auto 0;
 }
-.rules dt {
+.rules dt,
+.proof dt {
   font: 400 20px/1.3 var(--head);
   margin-top: 14px;
 }
-.rules dd {
+.rules dd,
+.proof dd {
   margin: 4px 0 0;
 }
 .series {
@@ -1171,4 +1174,336 @@ main + .foot {
   html {
     scroll-behavior: auto;
   }
+}
+
+/* ── 거실 운동회 ── */
+.race h1 {
+  font-size: clamp(38px, 12vw, 72px);
+}
+.race .screen {
+  height: clamp(250px, calc(100svh - 420px), 560px);
+}
+.ground {
+  width: min(100%, 420px);
+  margin: 0 auto;
+}
+.ground .go {
+  margin-top: 12px;
+  min-height: 72px;
+  font-size: 30px;
+}
+.mini {
+  font-size: 23px;
+  margin: 22px 0 8px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chips a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 6px 14px;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: var(--chalk);
+  font-weight: 700;
+  font-size: 16px;
+  text-decoration: none;
+}
+.chips a:hover {
+  background: var(--gold);
+}
+.chips a[aria-current] {
+  background: var(--ink);
+  color: var(--chalk);
+}
+.rivals {
+  list-style: none;
+  margin: 16px 0 6px;
+  padding: 0;
+}
+.rivals li {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  border-bottom: 3px solid var(--chalk);
+}
+.rivals i {
+  height: 18px;
+  border: 2px solid var(--ink);
+  border-radius: 5px;
+}
+.rivals a {
+  font-weight: 700;
+  padding: 9px 0;
+}
+.rivals b {
+  font: 400 25px/1 var(--head);
+}
+.pace {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 8px;
+  padding: 0;
+  border: 0;
+}
+.pace legend {
+  float: left;
+  margin-right: 10px;
+  padding: 0;
+  font-size: 19px;
+}
+.pace label {
+  position: relative;
+}
+.pace input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pace span {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: var(--chalk);
+  font-weight: 700;
+}
+.pace input:checked + span {
+  background: var(--gold);
+}
+.pace input:focus-visible + span {
+  outline: 3px solid var(--c1);
+  outline-offset: 3px;
+}
+.safe {
+  font-size: 16px;
+}
+.proof table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.proof th,
+.proof td {
+  padding: 12px 6px;
+  border-bottom: 2px solid var(--ink);
+  text-align: right;
+  vertical-align: top;
+}
+.proof thead th {
+  font-size: 14px;
+  line-height: 1.3;
+}
+.proof tr > :first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.proof tbody th small {
+  display: block;
+  font-weight: 400;
+  color: var(--soft);
+}
+.proof tbody th small a {
+  display: inline-block;
+  padding: 10px 0;
+}
+.proof td {
+  font: 400 23px/1.3 var(--head);
+}
+.proof tfoot td {
+  color: var(--c0);
+  font-size: 28px;
+}
+.proof .when {
+  margin-top: 14px;
+}
+
+/* 뛰는 동안에는 화면 전부가 운동장이다 */
+.running {
+  overflow: hidden;
+}
+.yard {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  background: linear-gradient(var(--sky) 45%, var(--clay) 45%);
+  display: grid;
+  grid-template-columns: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.track {
+  position: relative;
+  justify-self: center;
+  align-self: center;
+  height: 100dvh;
+  max-width: 100vw;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+}
+.track canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.hit {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: none;
+  touch-action: none;
+}
+.hit:focus-visible {
+  outline: 0;
+}
+.quit {
+  position: absolute;
+  right: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  min-width: 64px;
+  min-height: 48px;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: var(--chalk);
+  font-weight: 700;
+}
+.warm {
+  position: absolute;
+  z-index: 1;
+  inset: auto 14px 90px;
+  padding: 20px 16px;
+  border: 4px solid var(--ink);
+  border-radius: 14px;
+  background: var(--chalk);
+  text-align: center;
+  pointer-events: none;
+}
+.warm p {
+  margin: 0;
+}
+.warm .big {
+  font: 400 32px/1.2 var(--head);
+}
+.feet {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+.feet li {
+  width: 30px;
+  height: 46px;
+  border: 4px solid var(--ink);
+  border-radius: 50% 50% 46% 46% / 60% 60% 40% 40%;
+  background: #e9ddbf;
+}
+.feet li:nth-child(odd) {
+  rotate: -9deg;
+}
+.feet li:nth-child(even) {
+  rotate: 9deg;
+  translate: 0 -8px;
+}
+.feet .on {
+  background: var(--gold);
+}
+.done {
+  position: absolute;
+  z-index: 2;
+  inset: auto 0 0;
+  max-height: 58dvh;
+  overflow: auto;
+  width: min(100%, 460px);
+  margin: 0 auto;
+  padding: 18px 16px max(16px, env(safe-area-inset-bottom));
+  border: 4px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+  background: var(--chalk);
+}
+.done .line {
+  font: 400 23px/1.35 var(--head);
+}
+.done .go + .go {
+  margin-top: 10px;
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+  font-weight: 700;
+}
+.who input {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  padding: 4px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: #fff;
+}
+@media (min-width: 900px) {
+  .hero.race {
+    padding-top: 56px;
+  }
+}
+@media (orientation: landscape) and (min-width: 900px) {
+  .done {
+    inset: auto auto 6vh calc(50% + min(28vh, 28vw) + 24px);
+    width: min(400px, 34vw);
+    max-height: 88dvh;
+    margin: 0;
+    border: 4px solid var(--ink);
+    border-radius: 18px;
+  }
+}
+
+.proof details {
+  border-top: 3px solid var(--ink);
+}
+.proof details:last-child {
+  border-bottom: 3px solid var(--ink);
+}
+.proof summary {
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  font: 400 23px/1.3 var(--head);
+  cursor: pointer;
+}
+.proof summary::after {
+  content: "";
+  width: 14px;
+  height: 14px;
+  margin: -6px 6px 0 auto;
+  border: solid var(--ink);
+  border-width: 0 4px 4px 0;
+  rotate: 45deg;
+}
+.proof [open] summary::after {
+  rotate: 225deg;
+  margin-top: 8px;
+}
+.proof details > :last-child {
+  margin-bottom: 26px;
+}
+.warm .big {
+  font-size: clamp(21px, 6.2vw, 28px);
+  line-height: 1.35;
 }

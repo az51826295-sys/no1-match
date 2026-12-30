@@ -1,0 +1,128 @@
+/** 거실 운동회 화면. 자바스크립트가 없어도 상대가 몇 걸음을 뛰는지, 그 숫자가 어느 질문에서 왔는지 보인다 */
+import { day } from "./plan.ts";
+import { ICONS, json, page, staleNote } from "./pages.ts";
+import { makeRelay, PACES } from "./relay.ts";
+import { LINE, NAME } from "./site.ts";
+import { newestWeek } from "./week.ts";
+import type { Topic } from "./plan.ts";
+import type { Index } from "./store.ts";
+import { GROUPS, type TopicKey } from "./topics.ts";
+import { edition, esc, link, out } from "./view.ts";
+
+/** 아이가 아는 이름이 나오는 종목. 첫 화면의 단추가 되고, 오늘의 종목도 이 안에서 날마다 바뀐다 */
+const KIDS: readonly TopicKey[] = [
+  "animals-dogs",
+  "products-food-frozen",
+  "animals-cats",
+  "places-travel-countries",
+  "products-food-instant",
+  "content-film-animated",
+  "products-food-chocolate",
+  "products-baby-boardgames",
+];
+export function raceTopic(index: Index, now: number): string | undefined {
+  const l = KIDS.filter((k) => index.cards.some((c) => c.key === k));
+  return l[Math.floor((now + 9 * 3_600_000) / 86_400_000) % Math.max(1, l.length)] ?? index.cards[0]?.key;
+}
+
+export function racePage(o: {
+  topic: Topic;
+  index: Index;
+  origin: string;
+  now: number;
+  front: boolean;
+}): string | null {
+  const { topic: t, index, origin, now, front } = o,
+    r = makeRelay(t, "easy", { name: "나", steps: [] });
+  if (!r) return null;
+  const m = r.match,
+    cards = new Map(index.cards.map((c) => [c.key, c])),
+    asked = m.legs.reduce((a, l) => a + l.asked, 0),
+    order = m.run.map((_, i) => i).sort((a, b) => m.total[b]! - m.total[a]!),
+    top = m.run[order[0]!]!,
+    secs = Math.round(m.time.tape - m.time.start),
+    kids = KIDS.flatMap((k) => cards.get(k) ?? []),
+    shown = kids.some((c) => c.key === t.key) ? kids : [cards.get(t.key)!, ...kids].filter(Boolean);
+  return page(
+    {
+      title: front
+        ? `${NAME} - 쿵 하면 넘어지는 거실 운동회`
+        : `${t.title} 운동회, ${top.name}보다 많이 뛰기 | ${NAME}`,
+      path: front ? "/" : link.race(t.key),
+      image: "/og/home.jpg",
+      origin,
+      weeks: index,
+      desc: front
+        ? `비 오는 날 거실에서 아이와 30초. 폰을 쥐고 제자리에서 뛰면 내 선수가 달리고, 쿵 하면 넘어집니다. 상대는 AI가 부른 이름들. ${day(t.week)} 에디션, 출처 GenRank.com.`
+        : `AI에게 ${asked}번 물었더니 ${top.name}${/[가-힣]$/.test(top.name) && (top.name.charCodeAt(top.name.length - 1) - 0xac00) % 28 ? "을" : "를"} ${m.total[order[0]!]}번 불렀습니다. 제자리에서 그보다 많이 뛰어 보세요. ${day(t.week)} 에디션, 출처 GenRank.com.`,
+      ...(front
+        ? {
+            ld: {
+              "@context": "https://schema.org",
+              "@type": "WebApplication",
+              name: NAME,
+              url: origin,
+              applicationCategory: "GameApplication",
+              operatingSystem: "Any",
+              inLanguage: "ko",
+              offers: { "@type": "Offer", price: "0", priceCurrency: "KRW" },
+              description: LINE,
+            },
+          }
+        : {}),
+    },
+    `<section class="hero race" data-race data-key="${esc(t.key)}">
+<div class="pitch"><h1>${front ? "쿵 하면 넘어지는<br>거실 운동회" : `${esc(t.title)} 운동회`}</h1>
+<p>폰을 쥐고 제자리에서 살금살금. <b>AI가 부른 이름들</b>과 ${secs}초 동안 달립니다.</p></div>
+<div class="ground"><div class="screen"><canvas width="720" height="1280" data-show role="img" aria-label="${esc(t.title)} 운동회 시범 장면: ${esc(m.run.map((x) => x.name).join(", "))}"></canvas><p class="wait" data-wait>운동장에 줄 긋는 중</p></div>
+<button type="button" class="go" data-start disabled><span>뛰기 시작</span></button></div>
+<div class="side"><h2 class="mini">누구와 뛸까</h2>
+<nav class="chips" aria-label="종목">${shown.map((c) => `<a href="${link.race(c.key)}"${c.key === t.key ? ' aria-current="page"' : ""}>${esc(c.title)}</a>`).join("")}<a href="#topics">모두 ${index.cards.length}개</a></nav>
+<ul class="rivals">${order.map((i) => `<li><i class="c${[0, 1, 3][i]}"></i>${out(link.entity(m.run[i]!.slug), m.run[i]!.name)}<b>${m.total[i]}걸음</b></li>`).join("")}</ul>
+<p class="when">AI ${t.ais.length}곳에 ${asked}번 물어, 한 번 불릴 때마다 한 걸음. ${out(link.category(t.key), edition(t.week))}</p>
+<fieldset class="pace"><legend>빠르기</legend><label><input type="radio" name="pace" value="easy" checked><span>아이랑</span></label><label><input type="radio" name="pace" value="fast"><span>어른끼리</span></label></fieldset>
+<p class="safe">폰은 꼭 쥐고, 발밑은 비우고, 양말은 벗고. 뒤꿈치를 들면 잘 안 넘어집니다.</p></div>
+</section>
+${staleNote(t.week, now)}
+<div class="yard" data-yard hidden role="dialog" aria-modal="true" aria-label="거실 운동회">
+<div class="track"><canvas width="720" height="1280" data-live></canvas>
+<div class="warm" data-warm><p class="big">내가 한 번 디디면 한 걸음,<br>AI가 이름을 한 번 부르면 한 걸음</p><ol class="feet" data-feet aria-hidden="true">${"<li></li>".repeat(5)}</ol><p data-warm-say role="status" aria-live="polite"></p></div>
+<button type="button" class="hit" data-hit aria-label="두드려서 한 걸음"></button>
+<button type="button" class="quit" data-quit aria-label="그만하기">그만</button></div>
+<div class="done" data-done hidden>
+<p class="line" data-line></p>
+<label class="who">뛴 사람 <input type="text" maxlength="6" value="나" data-name autocomplete="off"></label>
+<button type="button" class="go" data-next><span>다음 사람 뛰기</span></button>
+<button type="button" class="go second" data-keep>${ICONS.save}<span>뛴 모습 영상으로 저장</span></button>
+<p class="say" data-keep-say role="status" aria-live="polite">세로 영상. 얼굴은 나오지 않습니다</p>
+<div class="after"><button type="button" class="small" data-pass hidden>${ICONS.send}<span>가족에게 보내기</span></button><button type="button" class="small" data-again>혼자 다시 뛰기</button><button type="button" class="small" data-close>종목 바꾸기</button></div>
+</div></div>
+<noscript><p class="warn">뛰기는 자바스크립트를 켜야 됩니다. 상대의 걸음 수와 근거는 아래에서 볼 수 있습니다.</p></noscript>
+<section class="proof"><details><summary>상대가 이만큼 뛰는 까닭</summary>
+<p>이 걸음 수는 저희가 정하지 않았습니다. 사람들이 AI에게 묻는 질문 ${["하나", "둘", "셋", "넷", "다섯", "여섯"][m.legs.length - 1]}에, AI가 답하며 이름을 부른 횟수입니다.</p>
+<table><thead><tr><th scope="col">질문</th>${order.map((i) => `<th scope="col">${esc(m.run[i]!.name)}</th>`).join("")}</tr></thead><tbody>${m.legs
+      .map(
+        (l) =>
+          `<tr><th scope="row">${esc(l.text)} <small>${l.asked}번 물음 · ${out(link.question(l.slug), "답변 원본")}</small></th>${order.map((i) => `<td>${l.calls[i]}</td>`).join("")}</tr>`,
+      )
+      .join(
+        "",
+      )}</tbody><tfoot><tr><th scope="row">뛰는 걸음</th>${order.map((i) => `<td>${m.total[i]}</td>`).join("")}</tr></tfoot></table>
+<p class="when">${day(t.from)} 주부터 ${day(t.to)} 주까지의 답. 매주 일요일 새 기록이 나오면 상대의 걸음도 바뀝니다. <a href="${link.topic(t.key)}">${esc(t.title)} 기록 모두 보기</a></p></details>
+<details><summary>경기 규칙</summary>
+<dl><dt>한 번 디디면 한 걸음</dt><dd>폰이 받은 흔들림 한 번을 한 걸음으로 칩니다. 발바닥을 보는 것이 아니라서 손만 흔들어도 셉니다. 심판은 옆에 있는 가족입니다. 컴퓨터에서는 스페이스바를 누르거나 화면을 두드립니다.</dd>
+<dt>쿵 하면 넘어짐</dt><dd>처음 다섯 걸음으로 평소 세기를 익히고, 그보다 훨씬 세게 디디면 1초 동안 넘어집니다. 폰이 받은 충격을 재는 것이라 바닥의 소음을 잰 값은 아닙니다.</dd>
+<dt>다음 사람이 이어 뛰기</dt><dd>아이가 뛴 기록이 한 레인에 남고, 엄마나 아빠가 그 옆에서 뜁니다.</dd>
+<dt>박이 터지면</dt><dd>GenRank.com이 발표한 순위가 나옵니다. 많이 불렸다고 늘 1위는 아닙니다.</dd></dl>
+<p>제일 많이 불린 선수가 아이랑 뛸 때는 ${PACES.easy}초, 어른끼리 뛸 때는 ${PACES.fast}초에 한 걸음쯤 딛도록 경기 시간을 맞춥니다. 상대의 걸음 수는 어느 쪽이든 같습니다.</p></details></section>
+<section class="topics" id="topics" aria-labelledby="topics-h"><h2 id="topics-h">다른 상대와 뛰기</h2>
+${GROUPS.map((g) => {
+  const l = g.keys.flatMap((k) => cards.get(k) ?? []);
+  return l.length
+    ? `<h3>${esc(g.name)}</h3><nav class="chips" aria-label="${esc(g.name)}">${l.map((c) => `<a href="${link.race(c.key)}"${c.key === t.key ? ' aria-current="page"' : ""}>${esc(c.title)}</a>`).join("")}</nav>`
+    : "";
+}).join("\n")}
+<p class="when">${edition(newestWeek(index))} · 뛰지 않고 영상만 만들려면 <a href="/shorts">쇼츠 만들기</a></p></section>
+<script type="application/json" id="ground">${json(t)}</script>`,
+  );
+}

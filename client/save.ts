@@ -5,8 +5,8 @@
  *   3. 둘 다 안 되면 무엇을 쓰면 되는지 말한다
  */
 import { ArrayBufferTarget, Muxer } from "mp4-muxer";
-import type { Match } from "../src/plan.ts";
-import { draw, H, W } from "./draw.ts";
+import { H, W } from "./draw.ts";
+import { drawFilm as draw, length, type Film } from "./film.ts";
 import { soundOf } from "./mixer.ts";
 import { RATE } from "./sound.ts";
 
@@ -80,7 +80,7 @@ async function audioSetting(): Promise<(AudioEncoderConfig & { kind: "aac" | "op
  * 그림은 시각만 있으면 어느 장이든 바로 그릴 수 있어서, 순서대로 굽지 않아도 된다.
  */
 async function encode(
-  m: Match,
+  m: Film,
   { kind, ...video }: Video,
   audio: AudioEncoderConfig & { kind: "aac" | "opus" },
   lanes: number,
@@ -125,7 +125,7 @@ async function encode(
   canvas.width = video.width;
   canvas.height = video.height;
   const c = canvas.getContext("2d", { alpha: false })!,
-    frames = Math.round(m.time.total * FPS),
+    frames = Math.round(length(m) * FPS),
     settings = new Set<string>();
   c.scale(video.width / W, video.height / H);
   const crew = Array.from({ length: lanes }, (_, k) => {
@@ -210,7 +210,7 @@ async function encode(
   return { blob: new Blob([muxer.target.buffer], { type: "video/mp4" }), ext: "mp4", sound: true, how: "encode" };
 }
 
-async function record(m: Match, on: Progress, stop: AbortSignal): Promise<Saved> {
+async function record(m: Film, on: Progress, stop: AbortSignal): Promise<Saved> {
   const type =
       typeof MediaRecorder === "undefined"
         ? undefined
@@ -255,8 +255,8 @@ async function record(m: Match, on: Progress, stop: AbortSignal): Promise<Saved>
       stop.throwIfAborted();
       const t = ac.currentTime - t0;
       draw(c, m, t);
-      on(Math.min(1, t / m.time.total));
-      if (t >= m.time.total) break;
+      on(Math.min(1, t / length(m)));
+      if (t >= length(m)) break;
       await new Promise((go) => requestAnimationFrame(go));
     }
   } finally {
@@ -275,7 +275,7 @@ async function record(m: Match, on: Progress, stop: AbortSignal): Promise<Saved>
 }
 
 /** 만드는 동안 화면이 꺼지지 않게 붙든다 */
-export async function save(m: Match, on: Progress, stop: AbortSignal, slow: () => void): Promise<Saved> {
+export async function save(m: Film, on: Progress, stop: AbortSignal, slow: () => void): Promise<Saved> {
   let lock: WakeLockSentinel | null = null;
   try {
     lock = (await navigator.wakeLock?.request("screen")) ?? null;

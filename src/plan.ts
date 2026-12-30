@@ -266,8 +266,8 @@ export function arrange(c: readonly (readonly number[])[]): number[] {
   return out;
 }
 
-/** solo 를 주면 그 질문 하나로만 달린다 */
-export function makeMatch(topic: Topic, picked?: readonly string[], solo?: string | null): Match | null {
+/** solo 를 주면 그 질문 하나로만 달린다. most = 많아야 몇 질문 */
+export function makeMatch(topic: Topic, picked?: readonly string[], solo?: string | null, most = LEGS): Match | null {
   const only = solo ? topic.asks.find((q) => q.slug === solo && q.asked > 0) : undefined;
   if (solo && !only) return null;
   const chosen = [...new Set(picked ?? [])]
@@ -283,7 +283,9 @@ export function makeMatch(topic: Topic, picked?: readonly string[], solo?: strin
     rows = asks.map((q) => ({ q, by: at.map((i) => q.calls[i]!), calls: at.map((i) => add(q.calls[i]!)) })),
     live = rows.filter((r) => Math.max(...r.calls) > 0);
   if (run.length < 2 || !live.length) return null;
-  const kept = live.length > LEGS ? [...live].sort((a, b) => add(b.calls) - add(a.calls)).slice(0, LEGS) : live,
+  /* 몇 개만 고를 때는 모두 똑같이 불린 질문보다 차이가 나는 질문을 먼저 둔다. 그래야 앞섬과 뒤처짐이 보인다 */
+  const worth = (c: number[]) => (most < LEGS ? Math.max(...c) + 2 * (Math.max(...c) - Math.min(...c)) : add(c));
+  const kept = live.length > most ? [...live].sort((a, b) => worth(b.calls) - worth(a.calls)).slice(0, most) : live,
     cum = run.map(() => 0),
     legs: Leg[] = [],
     raw: number[][] = [run.map(() => 0)];

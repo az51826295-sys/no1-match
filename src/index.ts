@@ -1,6 +1,7 @@
 /** 길 안내. 화면은 pages.ts, 기록은 store.ts 가 맡는다. GenRank.com 은 크론만 부르고, 방문자가 와도 부르지 않는다 */
 import { calendar, home, oops, rowsOf, runnerPage, sitemap, soloPage, todays, topicPage, weekPage } from "./pages.ts";
 import { solos, type Topic } from "./plan.ts";
+import { racePage, raceTopic } from "./race-page.ts";
 import { readIndex, readTopic, refresh } from "./store.ts";
 import { themePath } from "./topics.ts";
 import { feed, schedule, themes } from "./week.ts";
@@ -79,11 +80,15 @@ async function answer(req: Request, env: Env): Promise<Response> {
         }),
         503,
       );
-    if (path === "/") {
+    if (path === "/shorts") {
       const card = todays(index, now)!,
         topic = await readTopic(env.DATA, card.key);
       if (topic) return html(home({ index, topic, origin, now }));
     }
+    const race = path === "/" ? raceTopic(index, now) : /^\/run\/([a-z0-9-]+)$/.exec(path)?.[1],
+      ground = race ? await readTopic(env.DATA, race) : null,
+      raced = ground && racePage({ topic: ground, index, origin, now, front: path === "/" });
+    if (raced) return html(raced);
     const t = /^\/t\/([a-z0-9-]+)$/.exec(path)?.[1],
       topic = t ? await readTopic(env.DATA, t) : null;
     if (topic)

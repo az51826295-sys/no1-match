@@ -5,6 +5,7 @@ import { about, esc, evidence } from "../src/view.ts";
 import { bakeAll, download, fileName, font, load } from "./batch.ts";
 import { copy } from "./copy.ts";
 import { Player } from "./player.ts";
+import { race } from "./race.ts";
 import { save, Unable, type Saved } from "./save.ts";
 import { drop, episode, keep, read } from "./series.ts";
 import { week as weekSheet } from "./week.ts";
@@ -309,5 +310,6 @@ async function series() {
 }
 
 void start();
+void race();
 void series();
 void weekSheet();

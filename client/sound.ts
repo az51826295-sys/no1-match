@@ -3,6 +3,7 @@
  * 콩주머니가 앉는 소리는 그림과 같은 시각표(landAt)를 쓴다 — 톡 한 번이 AI 의 답 하나다.
  */
 import { type Match } from "../src/plan.ts";
+import { callAt, counted, type Relay } from "../src/relay.ts";
 import { landAt } from "./draw.ts";
 export const RATE = 48000;
 const TAU = Math.PI * 2,
@@ -48,9 +49,9 @@ function yard(l: Float32Array, wet: number, shift: number) {
   for (let k = 0; k < l.length; k++) l[k]! += out[k]! * wet;
 }
 
-export function mix(m: Match, music = true): [Float32Array, Float32Array] {
-  const T = m.time,
-    n = Math.ceil(T.total * RATE),
+/** 소리를 얹는 자리와 악기들. 경기 영상과 거실 운동회가 같이 쓴다 */
+function studio(total: number, music = true) {
+  const n = Math.ceil(total * RATE),
     L = new Float32Array(n),
     R = new Float32Array(n);
   let seed = 1;
@@ -166,6 +167,41 @@ export function mix(m: Match, music = true): [Float32Array, Float32Array] {
     noise(t, 0.045, v * 1.5, 0.5, (x) => Math.exp(-x * 95), pan);
   };
 
+  const finish = () => {
+    yard(L, 0.055, 0);
+    yard(R, 0.055, 1.3);
+    /* 끝손질: 큰 소리는 부드럽게 눌러 담고, 아주 높은 결은 깎는다.
+       표본 사이의 꼭대기까지 0dB 아래로 남아야 AAC 로 줄인 뒤 폰 스피커에서 찢어지지 않는다(재 본 값: test/sound.test.ts) */
+    const DRIVE = 1.9,
+      PEAK = 0.66;
+    let top = 0;
+    for (const b of [L, R]) {
+      let p = 0,
+        q = 0;
+      for (let i = 0; i < n; i++) {
+        const x = Math.tanh(b[i]! * DRIVE),
+          y = 0.25 * x + 0.5 * p + 0.25 * q;
+        q = p;
+        p = x;
+        b[i] = y;
+        top = Math.max(top, Math.abs(y));
+      }
+    }
+    const g = PEAK / (top || 1),
+      fade = RATE * 0.35;
+    for (let i = 0; i < n; i++) {
+      const e = g * Math.min(1, (n - i) / fade);
+      L[i]! *= e;
+      R[i]! *= e;
+    }
+    return [L, R] as [Float32Array, Float32Array];
+  };
+  return { n, add, tone, noise, tune, cheer, whistle, horn, plop, finish };
+}
+
+export function mix(m: Match, music = true): [Float32Array, Float32Array] {
+  const T = m.time,
+    { add, tone, noise, tune, cheer, whistle, horn, plop, finish } = studio(T.total, music);
   /* 심판차가 들어온다 → 호루라기 → 출발 총소리 */
   noise(
     0,
@@ -225,31 +261,50 @@ export function mix(m: Match, music = true): [Float32Array, Float32Array] {
   tone(T.end, 0.18, midi(79), 0.16);
   tone(T.end + 0.2, 0.18, midi(76), 0.16);
   tone(T.end + 0.42, 1.2, midi(84), 0.18);
-  yard(L, 0.055, 0);
-  yard(R, 0.055, 1.3);
-  /* 끝손질: 큰 소리는 부드럽게 눌러 담고, 아주 높은 결은 깎는다.
-     표본 사이의 꼭대기까지 0dB 아래로 남아야 AAC 로 줄인 뒤 폰 스피커에서 찢어지지 않는다(재 본 값: test/sound.test.ts) */
-  const DRIVE = 1.9,
-    PEAK = 0.66;
-  let top = 0;
-  for (const b of [L, R]) {
-    let p = 0,
-      q = 0;
-    for (let i = 0; i < n; i++) {
-      const x = Math.tanh(b[i]! * DRIVE),
-        y = 0.25 * x + 0.5 * p + 0.25 * q;
-      q = p;
-      p = x;
-      b[i] = y;
-      top = Math.max(top, Math.abs(y));
+  return finish();
+}
+
+/** 내 걸음마다 나는 소리의 높이. 넉 걸음이 한 마디라 박자를 잡기 쉽다 */
+export const STEP_HZ = [392, 440, 392, 523] as const;
+/**
+ * 거실 운동회의 소리. mine 이 false 면 내 걸음 소리를 뺀 바탕만 만든다:
+ * 뛰는 동안에는 바탕을 틀어 놓고 걸음 소리는 디딜 때마다 그 자리에서 낸다.
+ */
+export function mixRelay(r: Relay, mine = true): [Float32Array, Float32Array] {
+  const m = r.match,
+    T = m.time,
+    { add, tone, noise, tune, cheer, whistle, plop, finish } = studio(T.total);
+  for (let i = 0; i < 3; i++) tone(i * 0.9, 0.16, midi(72), 0.16);
+  tone(T.start - 0.3, 0.5, midi(84), 0.18);
+  whistle(T.start - 0.3, 0.3, 0.1);
+  /* 곡은 결승이 가까울수록 조금 높아진다 */
+  m.legs.forEach((l, k) => {
+    const a = T.start + k * T.leg;
+    tune(a, a + T.leg, 0.2, k * 2, 0.075);
+    if (k) whistle(a - 0.05, 0.22, 0.08);
+    l.calls.forEach((c, i) => {
+      for (let j = 0; j < c; j++) plop(callAt(m, i, k, j), [196, 247, 294][i] ?? 220, 0.1, (i - 1) * 0.4);
+    });
+  });
+  if (mine) {
+    const { good, falls } = counted(r.me.steps, T.start, T.tape);
+    good.forEach((t, i) => plop(t, STEP_HZ[i % 4]!, 0.34, 0));
+    for (const t of falls) {
+      add(t, 0.45, (x) => Math.sin(TAU * (88 - 70 * x) * x) * 0.9 * Math.exp(-x * 8));
+      noise(t, 0.2, 0.7, 0.12, (x) => Math.exp(-x * 16));
+      [64, 62, 59].forEach((q, i) => tone(t + 0.2 + i * 0.16, 0.14, midi(q), 0.12, 0, 8));
     }
   }
-  const g = PEAK / (top || 1),
-    fade = RATE * 0.35;
-  for (let i = 0; i < n; i++) {
-    const e = g * Math.min(1, (n - i) / fade);
-    L[i]! *= e;
-    R[i]! *= e;
+  whistle(T.tape, 0.7);
+  cheer(T.tape, 2, 0.9);
+  for (let j = 0; j < 14; j++) {
+    const t = T.review + 0.25 + (j / 14) * (T.podium - T.review - 0.3);
+    add(t, 0.16, (x) => Math.sin(TAU * (150 - 260 * x) * x) * 0.3 * Math.exp(-x * 26));
   }
-  return [L, R];
+  noise(T.podium, 1.4, 0.7, 0.95, (x) => Math.exp(-x * 3.2));
+  for (const q of [60, 64, 67, 72, 76]) tone(T.podium, 0.9, midi(q), 0.13, (q - 67) / 30, 6);
+  cheer(T.podium, 2.8, 1);
+  tune(T.podium + 0.8, T.end, 0.2, 0, 0.08);
+  [79, 76, 84].forEach((q, i) => tone(T.end + i * 0.21, i === 2 ? 1.1 : 0.18, midi(q), 0.16));
+  return finish();
 }

@@ -6,24 +6,24 @@ import { byRank, count, day, facts, short, type Match } from "../src/plan.ts";
 export const W = 1080,
   H = 1920;
 export const COLORS = ["#D23528", "#1F63B5", "#F2B01E", "#277A42"] as const;
-const INK = "#23201B",
+export const INK = "#23201B",
   CLAY = "#D79C62",
   CHALK = "#FFF8E8",
   FONT = '"Black Han Sans", "Malgun Gothic", sans-serif';
-type C = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x)),
+export type C = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x)),
   ease = (x: number) => {
     x = clamp(x);
     return x * x * (3 - 2 * x);
   },
   pop = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2),
   mix = (a: number, b: number, u: number) => a + (b - a) * u;
-const hash = (n: number) => {
+export const hash = (n: number) => {
   const s = Math.sin(n * 127.1) * 43758.5453;
   return s - Math.floor(s);
 };
 
-function text(
+export function text(
   c: C,
   s: string,
   x: number,
@@ -45,12 +45,12 @@ function text(
   c.fillStyle = o.fill ?? INK;
   c.fillText(s, x, y);
 }
-function path(c: C, p: number[][]) {
+export function path(c: C, p: number[][]) {
   c.beginPath();
   p.forEach(([x, y], i) => (i ? c.lineTo(x!, y!) : c.moveTo(x!, y!)));
 }
 /** 먹선 두른 흰 팔다리 */
-function limb(c: C, p: number[][], w: number, color = CHALK) {
+export function limb(c: C, p: number[][], w: number, color = CHALK) {
   c.lineCap = c.lineJoin = "round";
   path(c, p);
   c.strokeStyle = INK;
@@ -222,7 +222,7 @@ export function man(c: C, x: number, y: number, s: number, color: string, pose: 
 }
 
 /** 등에 꽂은 이름 깃발. 달리는 반대쪽으로 날려서 얼굴을 가리지 않는다 */
-function flag(c: C, x: number, y: number, s: number, name: string, color: string, t: number) {
+export function flag(c: C, x: number, y: number, s: number, name: string, color: string, t: number) {
   const size = 40;
   c.font = `${size}px ${FONT}`;
   const w = Math.min(290, c.measureText(name).width + 38),
@@ -254,7 +254,7 @@ function flag(c: C, x: number, y: number, s: number, name: string, color: string
   });
 }
 /** 콩주머니 */
-function bag(c: C, x: number, y: number, r: number, color: string, turn: number) {
+export function bag(c: C, x: number, y: number, r: number, color: string, turn: number) {
   c.save();
   c.translate(x, y);
   c.rotate(turn);
@@ -312,7 +312,7 @@ function bunting(c: C, y: number, off: number, t: number) {
 }
 
 /** 땅이 시작되는 높이. 아래 420px 과 오른쪽 끝은 쇼츠 화면의 제목·단추에 가려서 중요한 것을 두지 않는다 */
-const G = 610,
+export const G = 610,
   LINES = [702, 888, 1052, 1218, 1390],
   LANES = [
     { y: 872, s: 0.78 },
@@ -322,9 +322,9 @@ const G = 610,
   ],
   FRONT = 690,
   SPEED = 560;
-const lane = (i: number, n: number) => LANES[i + Math.floor((4 - n) / 2)]!;
+export const lane = (i: number, n: number) => LANES[i + Math.floor((4 - n) / 2)]!;
 
-function field(c: C, off: number, t: number, hush = 0, lanes = true) {
+export function field(c: C, off: number, t: number, hush = 0, lanes = true) {
   c.fillStyle = "#A9D3E6";
   c.fillRect(0, 0, W, G + 20);
   c.fillStyle = "#E9F3EE";
@@ -427,7 +427,7 @@ function field(c: C, off: number, t: number, hush = 0, lanes = true) {
   }
   bunting(c, 352, off * 0.5, t);
 }
-const vert = (off: number, x: number, c: C) => {
+export const vert = (off: number, x: number, c: C) => {
   const px = x - off;
   if (px < -200 || px > W + 200) return;
   c.strokeStyle = CHALK;
@@ -459,7 +459,7 @@ const scroll = (m: Match, t: number) => {
 };
 
 /** 두 줄로 나눌 때 두 줄의 길이가 가장 비슷한 띄어쓰기에서 끊는다 */
-function lines(c: C, s: string, size: number, max: number): string[] {
+export function lines(c: C, s: string, size: number, max: number): string[] {
   c.font = `${size}px ${FONT}`;
   if (c.measureText(s).width <= max) return [s];
   const w = s.split(" ");
@@ -526,7 +526,7 @@ const BED = 776,
 /** 화면에서 심판차가 선 자리. 왼쪽에서 들어와서, 결승 뒤에는 오른쪽으로 빠진다 */
 const truckX = (m: Match, t: number) => mix(-1080, 0, ease(t / 1.05)) + 1220 * ease((t - m.time.tape - 0.15) / 1.15);
 const armUp = (t: number, a: number) => Math.sin(t * 19 + a * 1.3);
-const hand = (m: Match, a: number, t: number): [number, number] => {
+export const hand = (m: Match, a: number, t: number): [number, number] => {
   const n = m.topic.ais.length,
     z = size(n);
   return [truckX(m, t) + seat(a, n) + (38 - 10 * armUp(t, a)) * z, 512 - (70 * armUp(t, a) + 10) * z];
@@ -535,7 +535,7 @@ const plate = (s: string): string[] => {
   const i = s.indexOf(" ");
   return i > 0 && s.length > 6 ? [s.slice(0, i), s.slice(i + 1)] : [s];
 };
-function truck(c: C, m: Match, t: number, off: number, busy: boolean[]) {
+export function truck(c: C, m: Match, t: number, off: number, busy: boolean[]) {
   const x0 = truckX(m, t),
     n = m.topic.ais.length,
     z = size(n),
@@ -732,7 +732,7 @@ function baskets(c: C, m: Match, t: number) {
     text(c, String(now), x + (w - 14) / 2, y + 78, 52);
   });
 }
-function shout(c: C, s: string, age: number, color: string = CHALK, y = 1478, size = 92) {
+export function shout(c: C, s: string, age: number, color: string = CHALK, y = 1478, size = 92) {
   if (age <= 0) return;
   const z = 0.6 + 0.4 * pop(clamp(age / 0.3));
   c.save();
@@ -742,8 +742,8 @@ function shout(c: C, s: string, age: number, color: string = CHALK, y = 1478, si
   text(c, s, 0, 0, size, { fill: color, line: INK, w: size * 0.24, max: 860 });
   c.restore();
 }
-const GOLD = "#FFD95A";
-const source = (c: C, m: Match) => {
+export const GOLD = "#FFD95A";
+export const source = (c: C, m: Match) => {
   c.font = `30px ${FONT}`;
   const s = `출처: GenRank.com · ${day(m.topic.week)} 에디션`,
     w = c.measureText(s).width + 36;
@@ -755,7 +755,7 @@ const source = (c: C, m: Match) => {
 };
 
 /** 박. open 0 = 닫힘, 1 = 활짝 */
-function gourd(c: C, x: number, y: number, r: number, open: number, shake: number) {
+export function gourd(c: C, x: number, y: number, r: number, open: number, shake: number) {
   c.save();
   c.translate(x, y - r);
   c.rotate(shake);
@@ -796,7 +796,7 @@ function gourd(c: C, x: number, y: number, r: number, open: number, shake: numbe
   c.restore();
 }
 /** 박에서 풀려 내려오는 현수막: 종목·순위·에디션 날짜를 늘 같이 적는다 */
-function banner(c: C, m: Match, u: number, t: number) {
+export function banner(c: C, m: Match, u: number, t: number) {
   const k = m.run[m.champion]!,
     h = 350 * ease(u),
     y = 392,

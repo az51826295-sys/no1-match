@@ -15,7 +15,7 @@ import {
   type Match,
   type Topic,
 } from "./plan.ts";
-import { API_DOCS, LINE, NAME, REPO, SHOW } from "./site.ts";
+import { API_DOCS, NAME, REPO, SHOW } from "./site.ts";
 import { weekStart, type Card, type Index } from "./store.ts";
 import { GROUPS, TOPICS } from "./topics.ts";
 import { about, edition, esc, evidence, link, out, ranking, throws } from "./view.ts";
@@ -24,7 +24,7 @@ import { DAYS, newestWeek, schedule, themes, today, type Slot } from "./week.ts"
 const DAY = 86_400_000;
 const icon = (d: string) =>
   `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const ICONS = {
+export const ICONS = {
   save: icon('<path d="M12 4v11m0 0 5-5m-5 5-5-5M5 20h14"/>'),
   send: icon('<path d="M12 15V4m0 0L8 8m4-4 4 4M6 12H5v8h14v-8h-1"/>'),
   copy: icon('<path d="M9 9h10v11H9zM15 9V4H5v11h4"/>'),
@@ -44,7 +44,7 @@ type Head = {
   index?: boolean;
   /** 종목마다 지금 보여 주는 에디션. 내 연재에서 다음 화가 나왔는지 볼 때 쓴다 */ weeks?: Index;
 };
-function page(h: Head, body: string): string {
+export function page(h: Head, body: string): string {
   const url = h.origin + h.path,
     image = `${h.origin}${h.image ?? "/og/home.jpg"}`;
   return `<!doctype html>
@@ -67,7 +67,7 @@ function page(h: Head, body: string): string {
 </head>
 <body>
 <a class="skip" href="#main">본문으로</a>
-<header class="top"><a class="name" href="/">${GOURD}<span>${esc(NAME)}</span></a><nav aria-label="주 메뉴" data-weeks="${esc(h.weeks ? [...h.weeks.cards.map((c) => `${c.key}:${c.week}`), `week:${newestWeek(h.weeks)}`].join(",") : "")}"><a href="/#topics">종목</a><a href="${link.week()}">편성표</a><a href="/#series">내 연재<b data-new hidden></b></a></nav></header>
+<header class="top"><a class="name" href="/">${GOURD}<span>${esc(NAME)}</span></a><nav aria-label="주 메뉴" data-weeks="${esc(h.weeks ? [...h.weeks.cards.map((c) => `${c.key}:${c.week}`), `week:${newestWeek(h.weeks)}`].join(",") : "")}"><a href="/#topics">종목</a><a href="/shorts">쇼츠 만들기<b data-new hidden></b></a></nav></header>
 <main id="main">
 ${body}
 </main>
@@ -78,10 +78,10 @@ ${body}
 </body>
 </html>`;
 }
-const json = (x: unknown) => JSON.stringify(x).replace(/</g, "\\u003c");
+export const json = (x: unknown) => JSON.stringify(x).replace(/</g, "\\u003c");
 
 /** 새 에디션이 나올 때가 지났는데 아직 못 받았으면 그렇다고 적는다 */
-function staleNote(week: string, now: number): string {
+export function staleNote(week: string, now: number): string {
   const late = now - (weekStart(week) + 8 * DAY);
   if (late < 0) return "";
   return `<p class="warn" role="note">새 에디션을 아직 받지 못했습니다. 아래는 ${day(week)} 에디션 기록입니다.</p>`;
@@ -142,21 +142,22 @@ export function home(o: { index: Index; topic: Topic; origin: string; now: numbe
   const f = facts(m)[0]!;
   return page(
     {
-      title: `${NAME} - 얼굴 없이 만드는 이번 주 쇼츠`,
-      path: "/",
+      title: `얼굴 없이 만드는 이번 주 쇼츠 - AI가 부른 이름의 경주 | ${NAME}`,
+      path: "/shorts",
+      image: "/og/shorts.jpg",
       origin,
       weeks: index,
       desc: `AI가 부른 이름만큼 달리는 운동회 영상. 이번 주 종목 ${index.cards.length}개에서 하나를 고르면 30초 세로 영상이 파일로 저장됩니다. ${day(newest)} 에디션, 출처 GenRank.com.`,
       ld: {
         "@context": "https://schema.org",
         "@type": "WebApplication",
-        name: NAME,
-        url: origin,
+        name: `${NAME} 쇼츠 만들기`,
+        url: `${origin}/shorts`,
         applicationCategory: "MultimediaApplication",
         operatingSystem: "Any",
         inLanguage: "ko",
         offers: { "@type": "Offer", price: "0", priceCurrency: "KRW" },
-        description: LINE,
+        description: "얼굴도 목소리도 없이, 이번 주 쇼츠 한 편",
       },
     },
     `<section class="hero">
@@ -213,7 +214,7 @@ ${
 
 /** 구글 캘린더에 매주 알림을 넣는 주소 */
 const remind = (origin: string, now: number) =>
-  `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: "TEMPLATE", text: `이번 주 ${SHOW} 올리기`, details: `${origin}/#series`, dates: `${stamp(nextMonday(now))}/${stamp(nextMonday(now) + 1_800_000)}`, recur: "RRULE:FREQ=WEEKLY;BYDAY=MO" })}`;
+  `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: "TEMPLATE", text: `이번 주 ${SHOW} 올리기`, details: `${origin}/shorts#series`, dates: `${stamp(nextMonday(now))}/${stamp(nextMonday(now) + 1_800_000)}`, recur: "RRULE:FREQ=WEEKLY;BYDAY=MO" })}`;
 const stamp = (t: number) => new Date(t).toISOString().replace(/[-:]|\.\d{3}/g, "");
 /** 다음 월요일 아침 9시(한국 시각) */
 export function nextMonday(now: number): number {
@@ -234,8 +235,8 @@ export function calendar(origin: string, now: number): string {
     `DTEND:${stamp(at + 1_800_000)}`,
     "RRULE:FREQ=WEEKLY;BYDAY=MO",
     `SUMMARY:이번 주 ${SHOW} 올리기`,
-    `URL:${origin}/#series`,
-    `DESCRIPTION:${origin}/#series`,
+    `URL:${origin}/shorts#series`,
+    `DESCRIPTION:${origin}/shorts#series`,
     "BEGIN:VALARM",
     "ACTION:DISPLAY",
     "DESCRIPTION:새 에디션이 나왔습니다",
@@ -372,7 +373,7 @@ export function topicPage(o: { topic: Topic; index: Index; origin: string; now: 
       },
     },
     `<section class="hero one">
-<div class="pitch"><p class="crumb"><a href="/#topics">종목 ${index.cards.length}개</a></p><h1>${esc(name)} ${SHOW}</h1>
+<div class="pitch"><p class="crumb"><a href="/shorts#topics">종목 ${index.cards.length}개</a> <a href="${link.race(t.key)}">이 종목으로 직접 뛰기</a></p><h1>${esc(name)} ${SHOW}</h1>
 <p class="fact" data-fact>${esc(all[0]!.text)}.</p>
 <p class="src">${out(link.category(t.key), `GenRank.com ${edition(t.week)}`)}</p>${staleNote(t.week, now)}</div>
 ${stage(m, picker(m), now, origin)}
@@ -516,7 +517,9 @@ export function sitemap(origin: string, index: Index): string {
       .map((c) => c.week)
       .sort()
       .at(-1);
-  if (week) for (const p of ["/", link.week(), ...themes.map((x) => link.week(x))]) seen.set(encodeURI(p), week);
+  if (week)
+    for (const p of ["/", "/shorts", link.week(), ...themes.map((x) => link.week(x))]) seen.set(encodeURI(p), week);
+  for (const c of index.cards) seen.set(link.race(c.key), c.week);
   for (const c of index.cards) seen.set(link.topic(c.key), c.week);
   for (const c of index.cards) for (const q of c.shorts ?? []) seen.set(link.solo(q.slug), c.week);
   for (const c of index.cards)
