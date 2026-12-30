@@ -3,7 +3,7 @@
  * 콩주머니가 앉는 소리는 그림과 같은 시각표(landAt)를 쓴다 — 톡 한 번이 AI 의 답 하나다.
  */
 import { type Match } from "../src/plan.ts";
-import { callAt, counted, type Relay } from "../src/relay.ts";
+import { callAt, HOLD, ran, type Relay } from "../src/relay.ts";
 import { landAt } from "./draw.ts";
 export const RATE = 48000;
 const TAU = Math.PI * 2,
@@ -274,27 +274,34 @@ export function mixRelay(r: Relay, mine = true): [Float32Array, Float32Array] {
   const m = r.match,
     T = m.time,
     { add, tone, noise, tune, cheer, whistle, plop, finish } = studio(T.total);
-  for (let i = 0; i < 3; i++) tone(i * 0.9, 0.16, midi(72), 0.16);
-  tone(T.start - 0.3, 0.5, midi(84), 0.18);
-  whistle(T.start - 0.3, 0.3, 0.1);
-  /* 곡은 결승이 가까울수록 조금 높아진다 */
-  m.legs.forEach((l, k) => {
-    const a = T.start + k * T.leg;
-    tune(a, a + T.leg, 0.2, k * 2, 0.075);
-    if (k) whistle(a - 0.05, 0.22, 0.08);
-    l.calls.forEach((c, i) => {
-      for (let j = 0; j < c; j++) plop(callAt(m, i, k, j), [196, 247, 294][i] ?? 220, 0.1, (i - 1) * 0.4);
+  r.heats.forEach((h, k) => {
+    const open = k ? r.heats[k - 1]!.to + HOLD : 0,
+      mineAt = ran(r, r.me, k);
+    /* 다음 질문이 나오는 소리, 준비, 출발 */
+    [67, 72, 76].forEach((q, i) => tone(open + 0.1 + i * 0.12, 0.16, midi(q), 0.14));
+    tone(h.from - 0.75, 0.16, midi(72), 0.16);
+    tone(h.from - 0.02, 0.5, midi(84), 0.18);
+    whistle(h.from - 0.02, 0.3, 0.1);
+    /* 곡은 판이 갈수록 조금 높아진다 */
+    tune(h.from, h.to, 0.2, k * 2, 0.075);
+    h.show.forEach((i, row) => {
+      for (let j = 0; j < m.legs[k]!.calls[i]!; j++)
+        plop(callAt(r, i, k, j), [196, 247, 294][row] ?? 220, h.foe.includes(i) ? 0.13 : 0.06, (row - 1) * 0.4);
     });
-  });
-  if (mine) {
-    const { good, falls } = counted(r.me.steps, T.start, T.tape);
-    good.forEach((t, i) => plop(t, STEP_HZ[i % 4]!, 0.34, 0));
-    for (const t of falls) {
-      add(t, 0.45, (x) => Math.sin(TAU * (88 - 70 * x) * x) * 0.9 * Math.exp(-x * 8));
-      noise(t, 0.2, 0.7, 0.12, (x) => Math.exp(-x * 16));
-      [64, 62, 59].forEach((q, i) => tone(t + 0.2 + i * 0.16, 0.14, midi(q), 0.12, 0, 8));
+    if (mine) {
+      mineAt.good.forEach((t, i) => plop(t, STEP_HZ[i % 4]!, 0.34, 0));
+      for (const t of mineAt.falls) {
+        add(t, 0.45, (x) => Math.sin(TAU * (88 - 70 * x) * x) * 0.9 * Math.exp(-x * 8));
+        noise(t, 0.2, 0.7, 0.12, (x) => Math.exp(-x * 16));
+        [64, 62, 59].forEach((q, i) => tone(t + 0.2 + i * 0.16, 0.14, midi(q), 0.12, 0, 8));
+      }
+      if (mineAt.won !== null) {
+        [72, 76, 79, 84].forEach((q, i) => tone(mineAt.won! + i * 0.08, 0.3, midi(q), 0.16));
+        cheer(mineAt.won, 1.1, 0.6);
+      }
     }
-  }
+    if (h.to < T.tape) whistle(h.to, 0.35, 0.09);
+  });
   whistle(T.tape, 0.7);
   cheer(T.tape, 2, 0.9);
   for (let j = 0; j < 14; j++) {

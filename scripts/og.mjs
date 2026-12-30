@@ -41,7 +41,7 @@ const jobs = await page.evaluate(async (names) => {
     ["home", bake("쿵 하면 넘어지는", "거실 운동회", "살금살금, AI와 함께 뛴다")],
     ["shorts", bake("얼굴도 목소리도 없이", "이번 주 쇼츠 한 편", window.NAME)],
     ["week", bake("하루 한 편이면", "이번 주 편성표", window.NAME)],
-    ...window.TOPICS.map((k) => [`run-${k}`, bake(window.topicTitle(k, names[k]), "거실 운동회", "쿵 하면 넘어진다")]),
+    ...window.TOPICS.map((k) => [`run-${k}`, bake(window.topicTitle(k, names[k]), "거실 운동회", "질문마다 상대가 바뀐다")]),
     ...window.TOPICS.map((k) => [k, bake(window.topicTitle(k, names[k]), window.SHOW, "AI가 부른 만큼 달린다")]),
   ];
 }, names);

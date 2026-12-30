@@ -1,6 +1,17 @@
-/** 거실 운동회를 실제로 뛰는 부분: 연습 다섯 걸음 → 출발 → 결과 → 다음 사람. 걸음은 이 기기 밖으로 나가지 않는다 */
-import { josa, type Topic } from "../src/plan.ts";
-import { counted, lanes, makeRelay, PACES, result, sample, type Family, type Pace, type Relay } from "../src/relay.ts";
+/** 거실 운동회를 실제로 뛰는 부분: 연습 다섯 걸음 → 세 판 → 결과 → 다음 사람. 걸음은 이 기기 밖으로 나가지 않는다 */
+import { josa, short, type Topic } from "../src/plan.ts";
+import {
+  HOLD,
+  lanes,
+  makeRelay,
+  PACES,
+  ran,
+  result,
+  sample,
+  type Family,
+  type Pace,
+  type Relay,
+} from "../src/relay.ts";
 import { font } from "./batch.ts";
 import { W } from "./draw.ts";
 import { backing } from "./mixer.ts";
@@ -36,7 +47,7 @@ class Foley {
     [330, 294, 247].forEach((hz, i) => this.blip(hz, hz * 0.94, 0.15, 0.16, 0.2 + i * 0.16));
   }
 }
-/** 뛰는 사람은 화면을 못 본다. 앞뒤가 바뀔 때만 기기의 목소리로 짧게 중계한다 */
+/** 뛰는 사람은 화면을 못 본다. 판이 바뀔 때와 앞뒤가 바뀔 때만 기기의 목소리로 짧게 중계한다 */
 class Caster {
   private last = -9;
   private readonly voice = globalThis.speechSynthesis?.getVoices().find((v) => v.lang.startsWith("ko"));
@@ -54,6 +65,8 @@ class Caster {
     globalThis.speechSynthesis?.cancel();
   }
 }
+
+const foe = (r: Relay, k: number) => short(r.match.run[r.heats[k]!.foe[0]!]!.name, 12);
 
 export async function race() {
   const box = document.querySelector<HTMLElement>("[data-race]"),
@@ -142,16 +155,22 @@ export async function race() {
         if (warmed === WARM) go();
         return;
       }
-      const t = at - zero;
-      if (t < T.start || t >= T.tape) return;
-      const was = counted(r.me.steps, T.start, T.tape);
+      const t = at - zero,
+        k = r.heats.findIndex((h) => t >= h.from && t < h.to);
+      if (k < 0) return;
+      const was = ran(r, r.me, k);
+      if (was.won !== null) return;
       r.me.steps.push(thud ? { t, thud } : { t });
-      const is = counted(r.me.steps, T.start, T.tape);
+      const is = ran(r, r.me, k);
       if (is.falls.length > was.falls.length) {
         sound.thud();
         navigator.vibrate?.(180);
         caster.say("쿵! 살금살금", 0);
       } else if (is.good.length > was.good.length) sound.step(steps++);
+      if (is.won !== null) {
+        navigator.vibrate?.([60, 50, 60]);
+        caster.say("이겼다!", 0);
+      }
     };
     const tapped = () => {
       const t = now(),
@@ -244,6 +263,9 @@ export async function race() {
       zero = now();
       let ahead = "",
         ended = false,
+        told = 0,
+        closed = 0,
+        summed = false,
         raf = 0;
       const gone = () => {
         if (document.hidden && !ended) close();
@@ -256,18 +278,37 @@ export async function race() {
       const loop = () => {
         const t = now() - zero;
         drawRelay(c, r, Math.min(t, T.total - 0.01));
-        if (t > T.start + 2 && t < T.tape - 1) {
-          const l = [...lanes(r, t)].sort((a, b) => b.steps - a.steps);
-          if (l[0]!.steps > l[1]!.steps && l[0]!.name !== ahead) {
-            ahead = l[0]!.name;
-            caster.say(l[0]!.who === "me" ? "내가 앞섰다" : `${josa(ahead, "이", "가")} 앞섭니다`);
+        r.heats.forEach((h, k) => {
+          const open = k ? r.heats[k - 1]!.to + HOLD : 1.9,
+            names = h.foe.map((i) => short(r.match.run[i]!.name, 12));
+          /* 화면을 못 봐도 누구와 몇 걸음인지 안다 */
+          if (t >= open && told <= k) {
+            told = k + 1;
+            caster.say(`${k + 1}판. ${names[0]}${names.length > 1 ? ` 등 ${names.length}` : ""}, ${h.goal}걸음`, 0);
           }
-        }
+          if (t >= h.to && closed <= k) {
+            closed = k + 1;
+            const x = ran(r, r.me, k);
+            if (x.won === null) caster.say(`${h.goal - x.good.length}걸음 모자랐다`, 0);
+          }
+          if (t > h.from + 2 && t < h.to - 1.5 && ran(r, r.me, k).won === null) {
+            const l = lanes(r, t),
+              gap = l.at(-1)!.steps - l.find((x) => x.foe)!.steps,
+              now = gap > 0 ? "앞섰다" : gap < 0 ? "뒤졌다" : ahead;
+            if (now !== ahead) {
+              ahead = now;
+              caster.say(now);
+            }
+          }
+        });
         if (t >= T.tape && !ended) {
           ended = true;
           quiet();
           film = r;
-          caster.say(`${result(r).place}등`, 0);
+        }
+        if (t >= T.review + 0.3 && !summed) {
+          summed = true;
+          caster.say(`깃발 ${result(r).won}개`, 0);
         }
         if (t >= T.podium + 1.6 && done.hidden) finish(r);
         if (t < T.total) raf = requestAnimationFrame(loop);
@@ -280,14 +321,12 @@ export async function race() {
   /** 주소 끝에 #sensor 를 붙이면 걸음을 어떻게 셌는지 숫자로 보여 준다. 폰마다 다른 센서를 살필 때 쓴다 */
   let log = { n: 0, from: 0, to: 0, peaks: [] as number[], usual: 0, limit: 0, wait: 0 };
   const finish = (r: Relay) => {
-    const s = result(r),
-      gap = s.next ? s.next.steps - s.mine : 0,
-      best = s.loud;
-    $("[data-line]").textContent = `${s.mine}걸음, ${s.place}등. ${
-      s.next
-        ? `${josa(s.next.name, "을", "를")} 잡으려면 ${gap}걸음 더.`
-        : `AI가 ${best.steps}번 부른 ${josa(best.name, "을", "를")} 이겼습니다.`
-    }${s.falls ? ` 쿵 ${s.falls}번.` : ""}`;
+    const s = result(r);
+    $("[data-line]").textContent = `세 판에 깃발 ${s.won}개. ${
+      s.near
+        ? `${s.near.k + 1}판은 ${josa(foe(r, s.near.k), "을", "를")} 잡는 데 ${s.near.gap}걸음 모자랐습니다.`
+        : "세 상대를 모두 이겼습니다."
+    }${s.falls ? ` 쿵 ${s.falls}번.` : ""}`.replace("세 판", r.heats.length === 3 ? "세 판" : `${r.heats.length}판`);
     name.value = before ? (before.name === "엄마" ? "아빠" : "엄마") : "나";
     hit.hidden = true;
     pass.hidden = true;
@@ -333,7 +372,7 @@ export async function race() {
         },
       );
       if (mine.signal.aborted) throw mine.signal.reason;
-      file = new File([out.blob], `살금살금 운동회 ${topic.title} ${result(r).mine}걸음.${out.ext}`, {
+      file = new File([out.blob], `살금살금 운동회 ${topic.title} 깃발 ${result(r).won}개.${out.ext}`, {
         type: out.blob.type,
       });
       const a = document.createElement("a"),
@@ -373,10 +412,10 @@ export async function race() {
   document.querySelector("[data-wait]")?.remove();
   const demo = makeRelay(topic, "easy", { name: "나", steps: [] });
   if (!demo) return;
-  demo.me.steps = sample(demo.match);
+  demo.me.steps = sample(demo);
   const front = pen(show);
   let seen = true,
-    from = now() - demo.match.time.start - 1;
+    from = now() - 2.1;
   new IntersectionObserver(([e]) => {
     seen = !!e?.isIntersecting;
   }).observe(show);
@@ -384,6 +423,6 @@ export async function race() {
     if (yard.hidden && seen && !document.hidden) drawRelay(front, demo, (now() - from) % demo.match.time.total, true);
     if (!still) setTimeout(() => requestAnimationFrame(idle), 24);
   };
-  if (still) from = now() - demo.match.time.start - 8;
+  if (still) from = now() - demo.heats[0]!.to + 2;
   idle();
 }

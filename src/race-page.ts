@@ -37,24 +37,28 @@ export function racePage(o: {
   if (!r) return null;
   const m = r.match,
     cards = new Map(index.cards.map((c) => [c.key, c])),
-    asked = m.legs.reduce((a, l) => a + l.asked, 0),
+    asked = m.asked,
+    foe = (k: number) => {
+      const l = r.heats[k]!.foe.map((i) => m.run[i]!.name);
+      return l.length > 2 ? `${l[0]} 등 ${l.length}` : l.join("·");
+    },
+    plan = r.heats.map((h, k) => `${foe(k)} ${h.goal}걸음`),
     order = m.run.map((_, i) => i).sort((a, b) => m.total[b]! - m.total[a]!),
-    top = m.run[order[0]!]!,
-    secs = Math.round(m.time.tape - m.time.start),
+    heats = `<ol class="heats">${m.legs.map((l, k) => `<li><i class="c${[0, 1, 3][r.heats[k]!.foe[0]!]}">${k + 1}</i><span>${esc(l.text)}</span><b>${esc(plan[k]!)}</b></li>`).join("")}</ol>`,
     kids = KIDS.flatMap((k) => cards.get(k) ?? []),
     shown = kids.some((c) => c.key === t.key) ? kids : [cards.get(t.key)!, ...kids].filter(Boolean);
   return page(
     {
       title: front
         ? `${NAME} - 쿵 하면 넘어지는 거실 운동회`
-        : `${t.title} 운동회, ${top.name}보다 많이 뛰기 | ${NAME}`,
+        : `${t.title} 운동회, 질문마다 상대가 바뀌는 세 판 | ${NAME}`,
       path: front ? "/" : link.race(t.key),
       image: front ? "/og/home.jpg" : `/og/run-${t.key}.jpg`,
       origin,
       weeks: index,
       desc: front
-        ? `비 오는 날 거실에서 아이와 30초. 폰을 쥐고 제자리에서 뛰면 내 선수가 달리고, 쿵 하면 넘어집니다. 상대는 AI가 부른 이름들. ${day(t.week)} 에디션, 출처 GenRank.com.`
-        : `AI에게 ${asked}번 물었더니 ${top.name}${/[가-힣]$/.test(top.name) && (top.name.charCodeAt(top.name.length - 1) - 0xac00) % 28 ? "을" : "를"} ${m.total[order[0]!]}번 불렀습니다. 제자리에서 그보다 많이 뛰어 보세요. ${day(t.week)} 에디션, 출처 GenRank.com.`,
+        ? `폰을 쥐고 제자리에서 뛰는 거실 운동회. AI에게 물은 질문이 바뀔 때마다 상대와 결승선이 바뀌고, 쿵 하면 넘어집니다. ${day(t.week)} 에디션, 출처 GenRank.com.`
+        : `질문이 바뀌면 상대도 결승선도 바뀝니다. ${plan.join(", ")}. 제자리에서 살금살금 뛰어 AI가 부른 횟수보다 먼저 닿으세요. ${day(t.week)} 에디션, 출처 GenRank.com.`,
       ...(front
         ? {
             ld: {
@@ -73,20 +77,21 @@ export function racePage(o: {
     },
     `<section class="hero race" data-race data-key="${esc(t.key)}">
 <div class="pitch"><h1>${front ? "쿵 하면 넘어지는<br>거실 운동회" : `${esc(t.title)} 운동회`}</h1>
-<p>폰을 쥐고 제자리에서 살금살금. <b>AI가 부른 이름들</b>과 ${secs}초 동안 달립니다.</p></div>
+<p>질문이 바뀌면 <b>상대도 결승선도</b> 바뀝니다. AI가 이름을 부른 횟수만큼, 폰을 쥐고 제자리에서 살금살금.</p>
+<div class="wide-only">${heats}</div></div>
 <div class="ground"><div class="screen"><canvas width="720" height="1280" data-show role="img" aria-label="${esc(t.title)} 운동회 시범 장면: ${esc(m.run.map((x) => x.name).join(", "))}"></canvas><p class="wait" data-wait>운동장에 줄 긋는 중<span class="late">늦어지고 있습니다.<br><a href="">다시 불러오기</a></span></p></div>
 <button type="button" class="go" data-start disabled><span>뛰기 시작</span></button></div>
 <div class="side"><h2 class="mini">누구와 뛸까</h2>
 <nav class="chips" aria-label="종목">${shown.map((c) => `<a href="${link.race(c.key)}"${c.key === t.key ? ' aria-current="page"' : ""}>${esc(c.title)}</a>`).join("")}<a href="#topics">모두 ${index.cards.length}개</a></nav>
-<ul class="rivals">${order.map((i) => `<li><i class="c${[0, 1, 3][i]}"></i>${out(link.entity(m.run[i]!.slug), m.run[i]!.name)}<b>${m.total[i]}걸음</b></li>`).join("")}</ul>
-<p class="when">AI ${t.ais.length}곳에 ${asked}번 물어, 한 번 불릴 때마다 한 걸음. ${out(link.category(t.key), edition(t.week))}</p>
+${heats}
+<p class="when">AI ${t.ais.length}곳에 질문마다 물어 제일 많이 불린 이름이 상대, 불린 횟수가 결승선. ${out(link.category(t.key), edition(t.week))}</p>
 <fieldset class="pace"><legend>빠르기</legend><label><input type="radio" name="pace" value="easy" checked><span>아이랑</span></label><label><input type="radio" name="pace" value="fast"><span>어른끼리</span></label></fieldset>
 <p class="safe">폰은 꼭 쥐고, 발밑은 비우고, 양말은 벗고. 뒤꿈치를 들면 잘 안 넘어집니다.</p></div>
 </section>
 ${staleNote(t.week, now)}
 <div class="yard" data-yard hidden role="dialog" aria-modal="true" aria-label="거실 운동회">
 <div class="track"><canvas width="720" height="1280" data-live></canvas>
-<div class="warm" data-warm><p class="big">내가 한 번 디디면 한 걸음,<br>AI가 이름을 한 번 부르면 한 걸음</p><ol class="feet" data-feet aria-hidden="true">${"<li></li>".repeat(5)}</ol><p data-warm-say role="status" aria-live="polite"></p></div>
+<div class="warm" data-warm><p class="big">한 번 디디면 한 걸음,<br>AI가 부른 횟수가 결승선</p><ol class="feet" data-feet aria-hidden="true">${"<li></li>".repeat(5)}</ol><p data-warm-say role="status" aria-live="polite"></p></div>
 <button type="button" class="hit" data-hit aria-label="두드려서 한 걸음"></button>
 <button type="button" class="quit" data-quit aria-label="그만하기">그만</button></div>
 <div class="done" data-done hidden>
@@ -99,22 +104,24 @@ ${staleNote(t.week, now)}
 </div></div>
 <noscript><p class="warn">뛰기는 자바스크립트를 켜야 됩니다. 상대의 걸음 수와 근거는 아래에서 볼 수 있습니다.</p></noscript>
 <section class="proof"><details><summary>상대가 이만큼 뛰는 까닭</summary>
-<p>이 걸음 수는 저희가 정하지 않았습니다. 사람들이 AI에게 묻는 질문 ${["하나", "둘", "셋", "넷", "다섯", "여섯"][m.legs.length - 1]}에, AI가 답하며 이름을 부른 횟수입니다.</p>
+<p>이 걸음 수는 저희가 정하지 않았습니다. 질문마다 AI가 답하며 이름을 부른 횟수입니다. 제일 많이 불린 이름(굵은 글씨)이 그 판의 상대입니다.</p>
+<ul class="rivals">${order.map((i) => `<li><i class="c${[0, 1, 3][i]}"></i>${out(link.entity(m.run[i]!.slug), m.run[i]!.name)}<b>${m.total[i]}번</b></li>`).join("")}</ul>
 <table><thead><tr><th scope="col">질문</th>${order.map((i) => `<th scope="col">${esc(m.run[i]!.name)}</th>`).join("")}</tr></thead><tbody>${m.legs
       .map(
         (l) =>
-          `<tr><th scope="row">${esc(l.text)} <small>${l.asked}번 물음 · ${out(link.question(l.slug), "답변 원본")}</small></th>${order.map((i) => `<td>${l.calls[i]}</td>`).join("")}</tr>`,
+          `<tr><th scope="row">${esc(l.text)} <small>${l.asked}번 물음 · ${out(link.question(l.slug), "답변 원본")}</small></th>${order.map((i) => (l.best.includes(i) ? `<td><strong>${l.calls[i]}</strong></td>` : `<td>${l.calls[i]}</td>`)).join("")}</tr>`,
       )
       .join(
         "",
-      )}</tbody><tfoot><tr><th scope="row">뛰는 걸음</th>${order.map((i) => `<td>${m.total[i]}</td>`).join("")}</tr></tfoot></table>
+      )}</tbody><tfoot><tr><th scope="row">세 질문을 더하면</th>${order.map((i) => `<td>${m.total[i]}</td>`).join("")}</tr></tfoot></table>
 <p class="when">${day(t.from)} 주부터 ${day(t.to)} 주까지의 답. 매주 일요일 새 기록이 나오면 상대의 걸음도 바뀝니다. <a href="${link.topic(t.key)}">${esc(t.title)} 기록 모두 보기</a></p></details>
 <details><summary>경기 규칙</summary>
-<dl><dt>한 번 디디면 한 걸음</dt><dd>폰이 받은 흔들림 한 번을 한 걸음으로 칩니다. 발바닥을 보는 것이 아니라서 손만 흔들어도 셉니다. 심판은 옆에 있는 가족입니다. 컴퓨터에서는 스페이스바를 누르거나 화면을 두드립니다.</dd>
+<dl><dt>질문 하나가 한 판</dt><dd>그 질문에서 제일 많이 불린 이름이 상대이고, 불린 횟수가 결승선입니다. 상대보다 먼저 넘으면 깃발을 하나 받습니다. 세 판을 뜁니다.</dd>
+<dt>한 번 디디면 한 걸음</dt><dd>폰이 받은 흔들림 한 번을 한 걸음으로 칩니다. 발바닥을 보는 것이 아니라서 손만 흔들어도 셉니다. 심판은 옆에 있는 가족입니다. 컴퓨터에서는 스페이스바를 누르거나 화면을 두드립니다.</dd>
 <dt>쿵 하면 넘어짐</dt><dd>처음 다섯 걸음으로 평소 세기를 익히고, 그보다 훨씬 세게 디디면 1초 동안 넘어집니다. 폰이 받은 충격을 재는 것이라 바닥의 소음을 잰 값은 아닙니다.</dd>
 <dt>다음 사람이 이어 뛰기</dt><dd>아이가 뛴 기록이 한 레인에 남고, 엄마나 아빠가 그 옆에서 뜁니다.</dd>
-<dt>박이 터지면</dt><dd>GenRank.com이 발표한 순위가 나옵니다. 많이 불렸다고 늘 1위는 아닙니다.</dd></dl>
-<p>제일 많이 불린 선수가 아이랑 뛸 때는 ${PACES.easy}초, 어른끼리 뛸 때는 ${PACES.fast}초에 한 걸음쯤 딛도록 경기 시간을 맞춥니다. 상대의 걸음 수는 어느 쪽이든 같습니다.</p></details></section>
+<dt>박이 터지면</dt><dd>GenRank.com이 발표한 1위가 나옵니다. 깃발은 오늘 거실의 결과라서 1위와 다를 수 있습니다.</dd></dl>
+<p>질문은 이름이 여섯 번 이상 불린 것 가운데 상대가 서로 다른 셋을 먼저 고릅니다. 상대는 아이랑 뛸 때 ${PACES.easy}초, 어른끼리 뛸 때 ${PACES.fast}초에 한 걸음을 딛습니다. 결승선까지의 걸음 수는 어느 쪽이든 같습니다.</p></details></section>
 <section class="topics" id="topics" aria-labelledby="topics-h"><h2 id="topics-h">다른 상대와 뛰기</h2>
 ${GROUPS.map((g) => {
   const l = g.keys.flatMap((k) => cards.get(k) ?? []);

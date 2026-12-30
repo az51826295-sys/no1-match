@@ -1144,6 +1144,9 @@ main + .foot {
     min-height: 278px;
     padding-bottom: 14px;
   }
+  .side .heats {
+    display: none;
+  }
   .wide-only {
     display: block;
     margin-top: 18px;
@@ -1244,6 +1247,35 @@ main + .foot {
 }
 .rivals b {
   font: 400 25px/1 var(--head);
+}
+.heats {
+  list-style: none;
+  margin: 16px 0 6px;
+  padding: 0;
+}
+.heats li {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 2px 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 3px solid var(--chalk);
+}
+.heats i {
+  grid-row: span 2;
+  height: 34px;
+  border: 2px solid var(--ink);
+  border-radius: 7px;
+  color: var(--chalk);
+  font: 400 20px/30px var(--head);
+  text-align: center;
+}
+.heats span {
+  word-break: keep-all;
+}
+.heats b {
+  font: 400 25px/1.2 var(--head);
+  word-break: keep-all;
 }
 .pace {
   display: flex;
