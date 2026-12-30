@@ -24,6 +24,34 @@ export const LEGS = 3,
   ENOUGH = 48,
   DOWN = 1;
 
+/** 제일 적게 불린 선수를 뺀다. 발표된 순위가 제일 높은 선수는 박에서 나오므로 남긴다. 선수를 번호로 가리키는 값도 함께 당긴다 */
+function without(m: Match): Match {
+  const drop = m.total.reduce((k, n, i) => (i !== m.champion && (k < 0 || n < m.total[k]!) ? i : k), -1),
+    rest = <T>(l: readonly T[]) => l.filter((_, i) => i !== drop),
+    pull = (l: readonly number[]) => l.filter((i) => i !== drop).map((i) => (i > drop ? i - 1 : i)),
+    total = rest(m.total),
+    most = Math.max(...total),
+    mostCalled = total.flatMap((n, i) => (n === most ? [i] : [])),
+    [champion] = pull([m.champion]) as [number];
+  return {
+    ...m,
+    run: rest(m.run),
+    total,
+    at: m.at.map(rest),
+    champion,
+    mostCalled,
+    twist: !mostCalled.includes(champion),
+    legs: m.legs.map((l) => ({
+      ...l,
+      calls: rest(l.calls),
+      by: rest(l.by),
+      best: pull(l.best),
+      zero: pull(l.zero),
+      lead: pull([l.lead])[0] ?? -1,
+    })),
+  };
+}
+
 export function makeRelay(topic: Topic, pace: Pace, me: Family, before: Family | null = null): Relay | null {
   const field = lineup(topic, 3).map((r) => r.slug),
     lead = (x: Match) => Math.max(...x.total);
@@ -34,17 +62,7 @@ export function makeRelay(topic: Topic, pace: Pace, me: Family, before: Family |
   const secs = Math.min(36, Math.max(40, lead(m)) * PACES[pace]),
     leg = secs / m.legs.length,
     start = 3;
-  if (before) {
-    const drop = m.total.indexOf(Math.min(...m.total)),
-      rest = <T>(l: readonly T[]) => l.filter((_, i) => i !== drop);
-    if (m.run.length > 2)
-      m = {
-        ...m,
-        run: rest(m.run),
-        total: rest(m.total),
-        legs: m.legs.map((l) => ({ ...l, calls: rest(l.calls), by: rest(l.by) })),
-      };
-  }
+  if (before && m.run.length > 2) m = without(m);
   const tape = start + leg * m.legs.length;
   m.time = { start, leg, tape, review: tape + 3.2, podium: tape + 4.4, end: tape + 8, total: tape + 10 };
   return { match: m, pace, me, before };

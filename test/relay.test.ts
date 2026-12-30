@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { drawRelay } from "../client/relay-scene.ts";
+import { mixRelay } from "../client/sound.ts";
 import { Feet } from "../client/steps.ts";
 import { called, callAt, counted, lanes, makeRelay, result, sample, type Step } from "../src/relay.ts";
 import { cut, toTopic } from "../src/genrank.ts";
@@ -152,4 +154,24 @@ test("화면이 바빠 값이 몰려 와도 생긴 때로 세면 그대로다", 
     late = data.map(([t, ...r]): [number, number, number, number] => [Math.ceil(t / 0.4) * 0.4, ...r]);
   assert.equal(count(data).length, 30);
   assert.notEqual(count(late).length, 30);
+});
+/** 그리기 명령을 받아 주기만 하는 종이. 어느 장면에서도 그리다 죽지 않는지 본다 */
+const paper = () =>
+  new Proxy({} as Record<string | symbol, unknown>, {
+    get: (o, k) => (k in o ? o[k] : k === "measureText" ? (s: string) => ({ width: s.length * 40 }) : () => {}),
+  }) as unknown as CanvasRenderingContext2D;
+test("혼자 뛰든 이어 뛰든 처음부터 끝까지 그려진다", () => {
+  const steps = Array.from({ length: 40 }, (_, i) => ({ t: 3.2 + i * 0.45, ...(i === 9 ? { thud: true } : {}) }));
+  for (const before of [null, { name: "아이", steps }]) {
+    const r = makeRelay(topic, "easy", me(steps), before)!;
+    for (let t = 0; t <= r.match.time.total; t += 0.1) drawRelay(paper(), r, t, !before);
+    assert.ok(mixRelay(r)[0].every(Number.isFinite));
+  }
+});
+test("앞사람에게 레인을 비워 줘도 박에서 나오는 이름은 그대로다", () => {
+  const a = makeRelay(topic, "easy", me([]))!.match,
+    b = makeRelay(topic, "easy", me([]), { name: "엄마", steps: [] })!.match;
+  assert.equal(b.run[b.champion]!.slug, a.run[a.champion]!.slug);
+  assert.equal(b.total[b.mostCalled[0]!], Math.max(...b.total));
+  assert.equal(b.run[b.champion]!.rank, topic.runners[0]!.rank);
 });
